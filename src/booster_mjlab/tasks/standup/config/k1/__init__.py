@@ -1,7 +1,11 @@
 from mjlab.tasks.registry import register_mjlab_task
 
 from booster_mjlab.tasks.standup.rl.runner import StandupAmpOnPolicyRunner
-from .amp_cfg import booster_k1_flat_amp_env_cfg, booster_k1_standup_amp_runner_cfg
+from .amp_cfg import (
+    booster_k1_flat_amp_env_cfg,
+    booster_k1_rough_amp_env_cfg,
+    booster_k1_standup_amp_runner_cfg,
+)
 
 from .env_cfgs import (
     booster_k1_flat_env_cfg,
@@ -39,6 +43,14 @@ register_mjlab_task(
     task_id="Mjlab-Standup-Flat-Amp-Booster-K1",
     env_cfg=booster_k1_flat_amp_env_cfg(),
     play_env_cfg=booster_k1_flat_amp_env_cfg(play=True),
+    rl_cfg=booster_k1_standup_amp_runner_cfg(),
+    runner_cls=StandupAmpOnPolicyRunner,
+)
+
+register_mjlab_task(
+    task_id="Mjlab-Standup-Rough-Amp-Booster-K1",
+    env_cfg=booster_k1_rough_amp_env_cfg(),
+    play_env_cfg=booster_k1_rough_amp_env_cfg(play=True),
     rl_cfg=booster_k1_standup_amp_runner_cfg(),
     runner_cls=StandupAmpOnPolicyRunner,
 )
