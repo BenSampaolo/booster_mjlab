@@ -37,7 +37,7 @@ def smoothness_weights(
 def gravity_scale(
     env: ManagerBasedRlEnv, env_ids: torch.Tensor | slice | None
 ) -> float:
-    scale = 0.1 + 0.9 * min(env.common_step_counter / 75_000, 1.0)
+    scale = 0.2 + 0.8 * min(env.common_step_counter / 75_000, 1.0)
     gravity = tuple(value * scale for value in env.cfg.sim.mujoco.gravity)
     # Gravity is shared across worlds; reset-time curriculum updates apply globally.
     # Mutate the existing GPU array so captured simulation graphs see the change.
