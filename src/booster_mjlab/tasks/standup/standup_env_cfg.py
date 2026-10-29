@@ -24,7 +24,10 @@ from booster_mjlab.tasks.standup.mdp.curriculums import (
     smoothness_weights,
     standing_pose_weight,
 )
-from booster_mjlab.tasks.standup.mdp.events import reset_random_fall
+from booster_mjlab.tasks.standup.mdp.events import (
+    cache_disabled_state,
+    reset_random_fall,
+)
 from booster_mjlab.tasks.standup.mdp.rewards import (
     excess_contact_force,
     idle_position_match,
@@ -175,6 +178,7 @@ def make_standup_env_cfg() -> ManagerBasedRlEnvCfg:
                 "shared_random": True,
             },
         ),
+        "cache_disabled_state": EventTermCfg(func=cache_disabled_state, mode="step"),
         "reset_falling": EventTermCfg(
             func=reset_random_fall,
             mode="reset",
@@ -319,5 +323,5 @@ def make_standup_env_cfg() -> ManagerBasedRlEnvCfg:
             mujoco=MujocoCfg(timestep=0.005, iterations=10, ls_iterations=20),
         ),
         decimation=4,
-        episode_length_s=20.0,
+        episode_length_s=5.0,
     )

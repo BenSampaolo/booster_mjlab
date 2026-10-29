@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 _DEFAULT_ASSET_CFG = SceneEntityCfg("robot")
 
 
+def cache_disabled_state(env: ManagerBasedRlEnv, env_ids: torch.Tensor | None) -> None:
+    env.command_manager.get_term("standup").cache_disabled_state()
+
+
 class reset_random_fall:
     def __init__(self, cfg: EventTermCfg, env: ManagerBasedRlEnv):
         asset = env.scene[cfg.params.get("asset_cfg", _DEFAULT_ASSET_CFG).name]

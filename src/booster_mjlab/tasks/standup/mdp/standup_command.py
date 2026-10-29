@@ -1,4 +1,4 @@
-"""Episode-local standup trigger with a training-step delay curriculum."""
+"""Episode-fixed standup modes with optional state carryover from disabled episodes."""
 
 from __future__ import annotations
 
@@ -20,7 +20,10 @@ class StandupCommand(CommandTerm):
         self._command = torch.zeros(
             (self.num_envs, 1), dtype=torch.bool, device=self.device
         )
-        self._delay = torch.zeros(self.num_envs, device=self.device)
+        self._has_episode = torch.zeros_like(self._command[:, 0])
+        self._carry_valid = torch.zeros_like(self._has_episode)
+        self._carry_qpos = torch.empty_like(env.sim.data.qpos)
+        self._carry_qvel = torch.empty_like(env.sim.data.qvel)
         self._gui_standup = None
 
     @property
@@ -33,7 +36,7 @@ class StandupCommand(CommandTerm):
         self._gui_standup = server.gui.add_checkbox(
             "Standup",
             initial_value=bool(self._command[get_env_idx(), 0].item()),
-            hint="Override the standup timer for all environments, including after reset.",
+            hint="Override the episode's standup flag for all environments, including after reset.",
         )
         if on_change is not None:
             self._gui_standup.on_update(lambda event: on_change())
@@ -44,15 +47,43 @@ class StandupCommand(CommandTerm):
             self._gui_standup.value = enabled
         self._command.fill_(enabled)
 
-    def _resample_command(self, env_ids: torch.Tensor) -> None:
-        # Only episode resets may resample this one-way trigger.
-        self.time_left[env_ids] = float("inf")
-        self._command[env_ids] = False
-        # Keep curriculum progress absolute; mjlab restores common_step_counter on resume.
-        progress = min(self._env.common_step_counter / 100_000, 1.0)
-        self._delay[env_ids] = torch.rand(len(env_ids), device=self.device) + 2.0 * (
-            1.0 - progress
+    def cache_disabled_state(self) -> None:
+        env = self._env
+        # Step events run after termination evaluation but before sim.reset().
+        self._carry_valid[:] = (
+            ~self._command[:, 0]
+            & env.termination_manager.get_term("time_out")
+            & ~env.termination_manager.get_term("out_of_terrain_bounds")
+            & ~env.reset_terminated
         )
+        ids = self._carry_valid.nonzero(as_tuple=False).flatten()
+        self._carry_qpos[ids] = env.sim.data.qpos[ids]
+        self._carry_qvel[ids] = env.sim.data.qvel[ids]
+
+    def _resample_command(self, env_ids: torch.Tensor) -> None:
+        self.time_left[env_ids] = float("inf")
+        count = len(env_ids)
+        # Randomize the first mode, then alternate at every episode boundary.
+        enabled = torch.where(
+            self._has_episode[env_ids],
+            ~self._command[env_ids, 0],
+            torch.rand(count, device=self.device) < 0.5,
+        )
+        if self._gui_standup is not None:
+            enabled.fill_(self._gui_standup.value)
+        carry = (
+            enabled
+            & self._carry_valid[env_ids]
+            & (torch.rand(count, device=self.device) < 2.0 / 3.0)
+        )
+        carry_ids = env_ids[carry]
+        # Reset events already supplied fresh scrambled states. Restore selected
+        # completed off states before the environment's post-reset forward().
+        self._env.sim.data.qpos[carry_ids] = self._carry_qpos[carry_ids]
+        self._env.sim.data.qvel[carry_ids] = self._carry_qvel[carry_ids]
+        self._command[env_ids, 0] = enabled
+        self._has_episode[env_ids] = True
+        self._carry_valid[env_ids] = False
 
     def _update_command(self, env_ids: torch.Tensor | None) -> None:
         ids = slice(None) if env_ids is None else env_ids
@@ -60,12 +91,6 @@ class StandupCommand(CommandTerm):
             # Read on the simulation thread; GUI callbacks must not write GPU state.
             self._command[ids, 0] = self._gui_standup.value
             return
-        episode_steps = self._env.episode_length_buf[ids]
-        # A zero sampled delay still leaves the reset observation false.
-        ready = (episode_steps > 0) & (
-            episode_steps * self._env.step_dt >= self._delay[ids]
-        )
-        self._command[ids, 0] |= ready
 
     def _update_metrics(self) -> None:
         pass
