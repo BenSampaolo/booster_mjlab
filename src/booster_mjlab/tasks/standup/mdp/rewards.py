@@ -121,14 +121,12 @@ class excess_contact_force:
         robot = env.scene["robot"]
         body_ids = robot.indexing.body_ids.cpu().numpy()
         masses = env.sim.mj_model.body_mass[body_ids]
-        head_ids, _ = robot.find_bodies(r"Head_[12]")
         # Nominal 1g allowances stay fixed across gravity/mass randomization.
         weight = float(masses.sum()) * 9.81
-        head_weight = float(masses[head_ids].sum()) * 9.81
         self._allowances = {
             "torso_ground_contact": weight,
             "limbs_ground_contact": 0.5 * weight,
-            "head_ground_contact": 1.5 * head_weight,
+            "head_ground_contact": 0.0,
         }
 
     def __call__(
