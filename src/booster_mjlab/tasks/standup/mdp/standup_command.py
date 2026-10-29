@@ -38,6 +38,12 @@ class StandupCommand(CommandTerm):
         if on_change is not None:
             self._gui_standup.on_update(lambda event: on_change())
 
+    def set_enabled(self, enabled: bool) -> None:
+        """Update play override and command together on the simulation thread."""
+        if self._gui_standup is not None:
+            self._gui_standup.value = enabled
+        self._command.fill_(enabled)
+
     def _resample_command(self, env_ids: torch.Tensor) -> None:
         # Only episode resets may resample this one-way trigger.
         self.time_left[env_ids] = float("inf")

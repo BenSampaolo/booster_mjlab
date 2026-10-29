@@ -162,7 +162,7 @@ class RecordingViserPlayViewer(ViserPlayViewer):
 
             strong_push_button = self._server.gui.add_button(
                 "Strong XY push",
-                hint="Set the selected robot's XY speed to 3 m/s in a random direction.",
+                hint="Disable standup and set the selected robot's XY speed to 3 m/s.",
             )
 
             @strong_push_button.on_click
@@ -446,12 +446,15 @@ class RecordingViserPlayViewer(ViserPlayViewer):
                 self._push_arrow.position = self._scene._scene_offset
         while not self._push_requests.empty():
             env_idx, speed = self._push_requests.get_nowait()
+            strong = speed is not None
             ids = slice(env_idx, env_idx + 1)
             angle = np.random.uniform(0.0, 2.0 * np.pi)
             if speed is None:
                 speed = np.random.uniform(0.0, 3.0)
             with self._sim_lock:
                 env = self.env.unwrapped
+                if strong and "standup" in env.command_manager.active_terms:
+                    env.command_manager.get_term("standup").set_enabled(False)
                 robot = env.scene["robot"]
                 velocity = robot.data.root_link_vel_w[ids].clone()
                 velocity[:, 0] = speed * np.cos(angle)
