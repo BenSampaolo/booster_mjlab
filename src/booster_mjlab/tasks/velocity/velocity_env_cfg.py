@@ -1,6 +1,9 @@
 """Velocity task configuration."""
 
-from booster_mjlab.mdp.terminations import stochastic_bad_orientation
+from booster_mjlab.mdp.terminations import (
+    excessive_velocity,
+    stochastic_bad_orientation,
+)
 
 import math
 from dataclasses import replace
@@ -29,7 +32,6 @@ from booster_mjlab.tasks.velocity.mdp.rewards import (
     variable_upright,
 )
 from booster_mjlab.tasks.velocity.mdp.velocity_command import UniformVelocityCommandCfg
-from booster_mjlab.terrains.contact import terrain_collisions
 from mjlab.terrains import TerrainEntityCfg
 from mjlab.terrains.config import flat, hf_pyramid_slope, perlin_noise, random_rough
 from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
@@ -451,6 +453,14 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
 
     terminations = {
         "time_out": TerminationTermCfg(func=mdp.time_out, time_out=True),
+        "excessive_velocity": TerminationTermCfg(
+            func=excessive_velocity,
+            params={"max_base_speed": 10, "max_joint_speed": 60},
+        ),
+        "out_of_terrain_bounds": TerminationTermCfg(
+            func=mdp.out_of_terrain_bounds,
+            time_out=True,
+        ),
         "fell_over": TerminationTermCfg(
             func=stochastic_bad_orientation,
             params={"limit_angle": math.radians(63.0), "probability": 0.02},
@@ -515,7 +525,6 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
     return ManagerBasedRlEnvCfg(
         scene=SceneCfg(
             terrain=TerrainEntityCfg(
-                collisions=terrain_collisions(),
                 terrain_type="generator",
                 terrain_generator=replace(VELOCITY_ROUGH_TERRAINS_CFG),
                 max_init_terrain_level=2,
@@ -556,6 +565,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
                 timestep=0.005,
                 iterations=10,
                 ls_iterations=20,
+                cone="elliptic",
             ),
         ),
         decimation=4,
