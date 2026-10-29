@@ -1,6 +1,9 @@
 """Velocity task configuration."""
 
-from booster_mjlab.mdp.terminations import stochastic_bad_orientation
+from booster_mjlab.mdp.terminations import (
+    excessive_velocity,
+    stochastic_bad_orientation,
+)
 
 import math
 from dataclasses import replace
@@ -450,6 +453,14 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
 
     terminations = {
         "time_out": TerminationTermCfg(func=mdp.time_out, time_out=True),
+        "excessive_velocity": TerminationTermCfg(
+            func=excessive_velocity,
+            params={"max_base_speed": 10, "max_joint_speed": 60},
+        ),
+        "out_of_terrain_bounds": TerminationTermCfg(
+            func=mdp.out_of_terrain_bounds,
+            time_out=True,
+        ),
         "fell_over": TerminationTermCfg(
             func=stochastic_bad_orientation,
             params={"limit_angle": math.radians(63.0), "probability": 0.02},
