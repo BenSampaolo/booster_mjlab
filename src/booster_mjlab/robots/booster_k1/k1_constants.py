@@ -189,13 +189,12 @@ def _build_action_scale(
 ##
 # K1 motor constants (one per physical motor kind).
 ##
-# Motor limits match booster_train/assets/robots/booster.py; PD gains match
-# booster-lab.
+# Action scales are derived from these effort limits and stiffness values.
 
 # knee
 ACTUATOR_E6416 = ActuatorConfig(
     armature=0.095625,
-    effort_limit=112.0,
+    effort_limit=70.0,
     velocity_limit=12.57,
     knee_point_velocity=2.09,
     stiffness=80.0,
@@ -215,7 +214,7 @@ ACTUATOR_E4310 = ActuatorConfig(
 # hip pitch
 ACTUATOR_E6408 = ActuatorConfig(
     armature=0.0478125,
-    effort_limit=68.0,
+    effort_limit=60.0,
     velocity_limit=14.66,
     knee_point_velocity=1.88,
     stiffness=80.0,
@@ -225,7 +224,7 @@ ACTUATOR_E6408 = ActuatorConfig(
 # hip roll
 ACTUATOR_E4315 = ActuatorConfig(
     armature=0.0339552,
-    effort_limit=76.0,
+    effort_limit=50.0,
     velocity_limit=12.57,
     knee_point_velocity=2.62,
     stiffness=80.0,
@@ -249,8 +248,8 @@ ACTUATOR_HT4438 = ActuatorConfig(
     # The source knee speed exceeds the no-load speed; clamp when used.
     velocity_limit=7.85,
     knee_point_velocity=10.47,
-    stiffness=4.0,
-    damping=0.25,
+    stiffness=10.0,
+    damping=1.0,
 )
 
 # ankle: parallel linkage of two E4310 motors.
