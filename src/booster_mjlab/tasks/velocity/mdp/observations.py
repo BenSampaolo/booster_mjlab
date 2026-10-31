@@ -51,7 +51,7 @@ def _augment_symmetries(
                 f"Unsupported actor observation dim: {actor_dim}. "
                 f"Expected one of {SUPPORTED_POLICY_DIMS}."
             )
-        expected_critic_dim = actor_dim + CRITIC_EXTRA_DIM
+        expected_critic_dim = POLICY_DIM_NO_BASE_LIN_VEL + CRITIC_EXTRA_DIM
         if critic_dim != expected_critic_dim:
             raise ValueError(
                 f"Critic observation dim mismatch: got {critic_dim}, "
@@ -129,8 +129,32 @@ def flip_k1_policy_obs_left_right(
     obs: torch.Tensor,
     inverted_indices: tuple[int, ...] = K1_INVERTED_JOINT_INDICES,
 ) -> torch.Tensor:
-    obs = obs.clone()
     policy_dim = obs.shape[1]
+    if policy_dim == 10 * POLICY_DIM_NO_BASE_LIN_VEL:
+        # mjlab flattens history per term, not as consecutive full frames.
+        widths = (3, 3, K1_JOINT_DIM, K1_JOINT_DIM, K1_ACTION_DIM, 3)
+        n_envs = obs.shape[0]
+        frames = torch.cat(
+            [
+                term.reshape(n_envs, 10, width)
+                for term, width in zip(
+                    obs.split([10 * w for w in widths], dim=1), widths
+                )
+            ],
+            dim=2,
+        )
+        mirrored = flip_k1_policy_obs_left_right(
+            frames.reshape(-1, POLICY_DIM_NO_BASE_LIN_VEL), inverted_indices
+        ).reshape(n_envs, 10, POLICY_DIM_NO_BASE_LIN_VEL)
+        return torch.cat(
+            [
+                term.reshape(n_envs, 10 * width)
+                for term, width in zip(mirrored.split(widths, dim=2), widths)
+            ],
+            dim=1,
+        )
+
+    obs = obs.clone()
     num_linear_obs_blocks = _get_num_linear_obs_blocks(policy_dim)
     if num_linear_obs_blocks is None:
         raise ValueError(
@@ -188,11 +212,10 @@ def flip_k1_critic_obs_left_right(
 ) -> torch.Tensor:
     obs = obs.clone()
     policy_dim = obs.shape[1] - CRITIC_EXTRA_DIM
-    if not _is_supported_policy_dim(policy_dim):
+    if policy_dim != POLICY_DIM_NO_BASE_LIN_VEL:
         raise ValueError(
             f"Unsupported critic observation dim: {obs.shape[1]}. "
-            f"Expected policy part of one of {SUPPORTED_POLICY_DIMS} "
-            f"plus {CRITIC_EXTRA_DIM} extra dims."
+            f"Expected {POLICY_DIM_NO_BASE_LIN_VEL + CRITIC_EXTRA_DIM}."
         )
 
     # policy obs
@@ -249,11 +272,11 @@ def flip_k1_critic_obs_left_right(
     return obs
 
 
-SUPPORTED_POLICY_DIMS = (POLICY_DIM_NO_BASE_LIN_VEL,)
+SUPPORTED_POLICY_DIMS = (POLICY_DIM_NO_BASE_LIN_VEL, 10 * POLICY_DIM_NO_BASE_LIN_VEL)
 
 
 def _is_supported_policy_dim(policy_dim: int) -> bool:
-    return _get_num_linear_obs_blocks(policy_dim) is not None
+    return policy_dim in SUPPORTED_POLICY_DIMS
 
 
 def _get_num_linear_obs_blocks(policy_dim: int) -> int | None:

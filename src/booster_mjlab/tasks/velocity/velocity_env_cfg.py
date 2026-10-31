@@ -26,6 +26,8 @@ from mjlab.tasks.velocity import mdp
 
 from booster_mjlab.mdp.terrain import randomize_terrain_contact
 from booster_mjlab.tasks.velocity.mdp.rewards import (
+    feet_clearance_minimum,
+    feet_swing_height_minimum,
     standing_pose_deviation_l1,
     track_linear_velocity as booster_mjlab_track_linear_velocity,
     upper_body_posture_penalty,
@@ -141,6 +143,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             terms=actor_terms,
             concatenate_terms=True,
             enable_corruption=True,
+            history_length=10,
         ),
         "critic": ObservationGroupCfg(
             terms=critic_terms,
@@ -330,13 +333,11 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             weight=1.0,
             params={
                 "command_name": "twist",
-                # Tilt tolerance widens with commanded speed: allow a little more lean when walking and more when
-                # running. std_standing matches the previous fixed std.
-                "std_standing": math.sqrt(0.20),
-                "std_walking": math.sqrt(0.25),
-                "std_running": math.sqrt(0.35),
-                "walking_threshold": 0.05,
-                "running_threshold": 1.5,
+                # Full-reward lean allowance grows with commanded XY speed.
+                "std": math.sqrt(0.20),
+                "min_lean_angle": math.radians(10.0),
+                "max_lean_angle": math.radians(60.0),
+                "max_lean_speed": 2.0,
                 "asset_cfg": SceneEntityCfg("robot", body_names=()),
             },
         ),
@@ -364,7 +365,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             },
         ),
         "foot_clearance": RewardTermCfg(
-            func=mdp.feet_clearance,
+            func=feet_clearance_minimum,
             weight=-2.0,
             params={
                 "target_height": target_foot_height,
@@ -375,7 +376,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             },
         ),
         "foot_swing_height": RewardTermCfg(
-            func=mdp.feet_swing_height,
+            func=feet_swing_height_minimum,
             weight=-0.25,
             params={
                 "sensor_name": "feet_ground_contact",
@@ -463,15 +464,11 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
         ),
         "fell_over": TerminationTermCfg(
             func=stochastic_bad_orientation,
-            params={"limit_angle": math.radians(63.0), "probability": 0.02},
+            params={"limit_angle": math.radians(70.0), "probability": 0.02},
         ),
         "illegal_contact": TerminationTermCfg(
             func=mdp.illegal_contact,
             params={"sensor_name": "non_foot_ground_contact"},
-        ),
-        "out_of_terrain_bounds": TerminationTermCfg(
-          func=mdp.out_of_terrain_bounds,
-          time_out=True,
         ),
     }
 

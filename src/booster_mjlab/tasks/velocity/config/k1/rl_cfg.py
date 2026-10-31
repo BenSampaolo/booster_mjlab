@@ -60,7 +60,7 @@ def booster_k1_ppo_runner_cfg(optimizer: str = "adam") -> RslRlOnPolicyRunnerCfg
             ),
         ),
         experiment_name="k1_velocity" + _experiment_suffix(optimizer),
-        save_interval=50,
+        save_interval=200,
         num_steps_per_env=24,
         max_iterations=30_000,
     )
@@ -121,7 +121,7 @@ def booster_k1_amp_ppo_runner_cfg(optimizer: str = "adam") -> AmpOnPolicyRunnerC
             max_grad_norm=1.0,
         ),
         experiment_name="k1_velocity_amp" + _experiment_suffix(optimizer),
-        save_interval=50,
+        save_interval=200,
         num_steps_per_env=24,
         max_iterations=30_000,
         speed_factor=1.0,
