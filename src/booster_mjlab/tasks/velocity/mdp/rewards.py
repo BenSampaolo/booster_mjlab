@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import torch
 
@@ -14,6 +14,8 @@ from mjlab.utils.lab_api.string import resolve_matching_names_values
 
 if TYPE_CHECKING:
     from mjlab.envs import ManagerBasedRlEnv
+
+    from booster_mjlab.tasks.velocity.mdp.gait import GaitFrequencyAction
 
 
 _DEFAULT_ASSET_CFG = SceneEntityCfg("robot")
@@ -51,6 +53,41 @@ def track_linear_velocity(
         1.0 - xy_error / torch.clamp(cmd_norm, min=std_at_rest), 0.0, 1.0
     )
     return (1.0 - progress_weight) * tracking + progress_weight * progress
+
+
+def joint_action_rate_l2(env: "ManagerBasedRlEnv") -> torch.Tensor:
+    """Penalize motor action changes, not the additional gait-frequency action."""
+    joint_dim = env.action_manager.get_term("joint_pos").action_dim
+    return torch.sum(
+        torch.square(
+            env.action_manager.action[:, :joint_dim]
+            - env.action_manager.prev_action[:, :joint_dim]
+        ),
+        dim=1,
+    )
+
+
+def feet_swing(
+    env: "ManagerBasedRlEnv",
+    sensor_name: str,
+    command_name: str,
+    swing_period: float = 0.2,
+) -> torch.Tensor:
+    """B-Human T1 swing-window reward, using MuJoCo foot-ground contacts."""
+    gait = cast("GaitFrequencyAction", env.action_manager.get_term("gait_frequency"))
+    phase = gait.phase[:, 0]
+    sensor: ContactSensor = env.scene[sensor_name]
+    found = sensor.data.found
+    assert found is not None
+    contact = found > 0
+    command = env.command_manager.get_command(command_name)
+    assert command is not None
+    moving = (command != 0).any(dim=-1)
+    left_swing = (phase - 0.25).abs() < 0.5 * swing_period
+    right_swing = (phase - 0.75).abs() < 0.5 * swing_period
+    return (
+        (left_swing & ~contact[:, 0]).float() + (right_swing & ~contact[:, 1]).float()
+    ) * moving
 
 
 def feet_clearance_minimum(
@@ -119,13 +156,13 @@ class feet_swing_height_minimum(_FeetSwingHeight):
         return cost
 
 
-def standing_pose_deviation_l1(
+def standing_pose_reward(
     env: "ManagerBasedRlEnv",
     command_name: str,
     command_threshold: float = 0.05,
     asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
 ) -> torch.Tensor:
-    """L1 joint-position deviation from default, active only when commanded to stand."""
+    """Standing pose similarity, falling to zero at 1 rad mean absolute joint error."""
     asset: Entity = env.scene[asset_cfg.name]
     command = env.command_manager.get_command(command_name)
     assert command is not None, f"Command '{command_name}' not found."
@@ -139,7 +176,7 @@ def standing_pose_deviation_l1(
     total_speed = linear_speed + angular_speed
     standing_scale = 1.0 - (total_speed / command_threshold).clamp(max=1.0)
 
-    return deviation * standing_scale
+    return (1.0 - deviation).clamp(min=0.0) * standing_scale
 
 
 def variable_upright(

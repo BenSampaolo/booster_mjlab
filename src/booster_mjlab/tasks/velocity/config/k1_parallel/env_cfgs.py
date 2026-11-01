@@ -34,12 +34,16 @@ def actuated_joints_cfg(preserve_order: bool = True) -> SceneEntityCfg:
 
 
 def _restrict_joint_terms(cfg: ManagerBasedRlEnvCfg) -> None:
-    """Point every joint-enumerating term at the actuated joints only."""
+    """Restrict policy joints without exposing the passive ankle linkage or head."""
+    policy_joints = actuated_joints_cfg()
+    policy_joints.joint_names = tuple(
+        name for name in K1_PARALLEL_ACTUATED_JOINTS if not name.startswith("Head_")
+    )
     for group in cfg.observations.values():
         for name in ("joint_pos", "joint_vel"):
             term = group.terms.get(name)
             if term is not None:
-                term.params = {**term.params, "asset_cfg": actuated_joints_cfg()}
+                term.params = {**term.params, "asset_cfg": policy_joints}
 
     # Randomizing the closed loop would start the ankles with a violated
     # constraint, so resets only perturb joints outside it.
@@ -49,7 +53,7 @@ def _restrict_joint_terms(cfg: ManagerBasedRlEnvCfg) -> None:
         reset_joints.params["asset_cfg"] = free_joints
     cfg.events["encoder_bias"].params["asset_cfg"] = actuated_joints_cfg()
 
-    cfg.rewards["standing_pose_l1"].params["asset_cfg"] = actuated_joints_cfg()
+    cfg.rewards["standing_pose"].params["asset_cfg"] = policy_joints
 
 
 def make_parallel_ankle_cfg(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
@@ -58,7 +62,11 @@ def make_parallel_ankle_cfg(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
 
     joint_pos_action = cfg.actions["joint_pos"]
     assert isinstance(joint_pos_action, JointPositionActionCfg)
-    joint_pos_action.scale = K1_PARALLEL_ACTION_SCALE
+    joint_pos_action.scale = {
+        name: scale
+        for name, scale in K1_PARALLEL_ACTION_SCALE.items()
+        if not name.startswith("Head_")
+    }
 
     _restrict_joint_terms(cfg)
 

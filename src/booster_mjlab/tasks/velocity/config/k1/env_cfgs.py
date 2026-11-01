@@ -97,7 +97,11 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
     joint_pos_action = cfg.actions["joint_pos"]
     assert isinstance(joint_pos_action, JointPositionActionCfg)
-    joint_pos_action.scale = K1_ACTION_SCALE
+    joint_pos_action.scale = {
+        name: scale
+        for name, scale in K1_ACTION_SCALE.items()
+        if not name.startswith("Head_")
+    }
 
     cfg.viewer.body_name = "Trunk"
 
@@ -109,6 +113,7 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
     cfg.events["foot_friction"].params["asset_cfg"].geom_names = geom_names
     cfg.events["trunk_inertia"].params["asset_cfg"].body_names = ("Trunk",)
+    cfg.events["push_robot"].params["asset_cfg"].body_names = ("Trunk",)
     # Every body but the trunk. Name resolution is a fullmatch, so the lookahead excludes exactly "Trunk".
     cfg.events["limb_inertia"].params["asset_cfg"].body_names = (r"(?!Trunk$).*",)
 
