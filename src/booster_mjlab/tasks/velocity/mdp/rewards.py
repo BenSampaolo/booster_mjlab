@@ -67,6 +67,21 @@ def joint_action_rate_l2(env: "ManagerBasedRlEnv") -> torch.Tensor:
     )
 
 
+def gait_frequency_rate_l2(
+    env: "ManagerBasedRlEnv", max_rate: float = 1.0
+) -> torch.Tensor:
+    """Squared raw-frequency changes beyond the allowed rate in Hz/s."""
+    gait = cast("GaitFrequencyAction", env.action_manager.get_term("gait_frequency"))
+    excess = (gait.raw_delta.abs() - max_rate * env.step_dt).clamp(min=0.0)
+    return excess.square().squeeze(-1)
+
+
+def gait_frequency_second_difference_l2(env: "ManagerBasedRlEnv") -> torch.Tensor:
+    """Penalize changes in ramp slope, not a steady frequency ramp."""
+    gait = cast("GaitFrequencyAction", env.action_manager.get_term("gait_frequency"))
+    return gait.raw_second_difference.square().squeeze(-1)
+
+
 def feet_swing(
     env: "ManagerBasedRlEnv",
     sensor_name: str,
@@ -162,21 +177,22 @@ def standing_pose_reward(
     command_threshold: float = 0.05,
     asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
 ) -> torch.Tensor:
-    """Standing pose similarity, falling to zero at 1 rad mean absolute joint error."""
+    """Allow 0.05 rad per joint; one 0.5 rad error halves the pose score."""
     asset: Entity = env.scene[asset_cfg.name]
     command = env.command_manager.get_command(command_name)
     assert command is not None, f"Command '{command_name}' not found."
 
     default = asset.data.default_joint_pos[:, asset_cfg.joint_ids]
     current = asset.data.joint_pos[:, asset_cfg.joint_ids]
-    deviation = torch.mean(torch.abs(current - default), dim=1)  # [B]
+    excess = (torch.abs(current - default) - 0.05).clamp(min=0.0)
+    pose_score = torch.pow(0.5, (excess / 0.45).square().sum(dim=1))
 
     linear_speed = torch.norm(command[:, :2], dim=1)
     angular_speed = torch.abs(command[:, 2])
     total_speed = linear_speed + angular_speed
     standing_scale = 1.0 - (total_speed / command_threshold).clamp(max=1.0)
 
-    return (1.0 - deviation).clamp(min=0.0) * standing_scale
+    return pose_score * standing_scale
 
 
 def variable_upright(

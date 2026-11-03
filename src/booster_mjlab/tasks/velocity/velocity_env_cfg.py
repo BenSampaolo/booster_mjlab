@@ -25,6 +25,8 @@ from mjlab.tasks.velocity import mdp
 
 from booster_mjlab.mdp.terrain import randomize_terrain_contact
 from booster_mjlab.tasks.velocity.mdp.actions import BodyJointPositionActionCfg
+from booster_mjlab.tasks.velocity.mdp.curriculums import commands_vel_linear
+from booster_mjlab.tasks.velocity.mdp.events import DurationCoupledPush
 from booster_mjlab.tasks.velocity.mdp.gait import (
     GaitFrequencyActionCfg,
     gait_frequency,
@@ -34,6 +36,8 @@ from booster_mjlab.tasks.velocity.mdp.rewards import (
     feet_clearance_minimum,
     feet_swing,
     feet_swing_height_minimum,
+    gait_frequency_rate_l2,
+    gait_frequency_second_difference_l2,
     joint_action_rate_l2,
     standing_pose_reward,
     track_linear_velocity as booster_mjlab_track_linear_velocity,
@@ -259,13 +263,13 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             },
         ),
         "push_robot": EventTermCfg(
-            func=mdp.apply_body_impulse,
+            func=DurationCoupledPush,
             mode="step",
             params={
-                "force_range": (-5.0, 5.0),
-                "torque_range": (-0.5, 0.5),
+                "max_linear_impulse": 50.0,
+                "angular_impulse_range": (-0.5, 0.5),
                 "duration_s": (0.2, 2.0),
-                "cooldown_s": (4.0, 10.0),
+                "cooldown_s": (2.0, 10.0),
                 "asset_cfg": SceneEntityCfg("robot", body_names=()),  # Set per-robot.
             },
         ),
@@ -376,6 +380,15 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
         ),
         "dof_pos_limits": RewardTermCfg(func=mdp.joint_pos_limits, weight=-1.0),
         "action_rate_l2": RewardTermCfg(func=joint_action_rate_l2, weight=-0.05),
+        "gait_frequency_rate": RewardTermCfg(
+            func=gait_frequency_rate_l2,
+            weight=-0.001,
+            params={"max_rate": 1.0},
+        ),
+        "gait_frequency_consistency": RewardTermCfg(
+            func=gait_frequency_second_difference_l2,
+            weight=-0.0001,
+        ),
         "feet_swing": RewardTermCfg(
             func=feet_swing,
             weight=3.0,
@@ -470,7 +483,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
         ),
         "standing_pose": RewardTermCfg(
             func=standing_pose_reward,
-            weight=0.5,
+            weight=2.0,
             params={
                 "command_name": "twist",
                 "command_threshold": 0.05,
@@ -519,7 +532,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             },
         ),
         "command_vel": CurriculumTermCfg(
-            func=mdp.commands_vel,
+            func=commands_vel_linear,
             params={
                 "command_name": "twist",
                 "velocity_stages": [
@@ -544,8 +557,8 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
                     {
                         "step": 15000 * 24,
                         "lin_vel_x": (-1.5, 2.5),
-                        "lin_vel_y": (-1.75, 1.75),
-                        "ang_vel_z": (-1.5, 1.5),
+                        "lin_vel_y": (-1.5, 1.5),
+                        "ang_vel_z": (-math.pi, math.pi),
                     },
                 ],
             },

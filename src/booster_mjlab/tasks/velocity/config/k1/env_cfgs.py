@@ -1,14 +1,22 @@
 """Booster K1 velocity tracking environment configurations."""
 
+from dataclasses import fields, replace
+
 from booster_mjlab.robots.booster_k1.sensors import (
     FootClearanceSensorCfg,
     FootSoleGridPatternCfg,
 )
 
 from booster_mjlab.robots import K1_ACTION_SCALE, get_k1_robot_cfg
+from booster_mjlab.robots.booster_k1.torque_speed import (
+    BoosterEntityCfg,
+    BoosterPositionActuatorCfg,
+    initialize_torque_speed_limits,
+)
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs.mdp.actions import JointPositionActionCfg
+from mjlab.managers.event_manager import EventTermCfg
 from mjlab.sensor import (
     ContactMatch,
     ContactSensorCfg,
@@ -23,7 +31,25 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     """Create Booster K1 rough terrain velocity tracking configuration."""
     cfg = make_velocity_env_cfg()
 
-    cfg.scene.entities = {"robot": get_k1_robot_cfg()}
+    robot_cfg = get_k1_robot_cfg()
+    assert robot_cfg.articulation is not None
+    robot_cfg.articulation = replace(
+        robot_cfg.articulation,
+        actuators=tuple(
+            BoosterPositionActuatorCfg(
+                **{f.name: getattr(actuator, f.name) for f in fields(actuator)}
+            )
+            for actuator in robot_cfg.articulation.actuators
+        ),
+    )
+    cfg.scene.entities = {
+        "robot": BoosterEntityCfg(
+            **{f.name: getattr(robot_cfg, f.name) for f in fields(robot_cfg)}
+        )
+    }
+    cfg.events["initialize_torque_speed_limits"] = EventTermCfg(
+        mode="startup", func=initialize_torque_speed_limits
+    )
 
     site_names = ("left_foot", "right_foot")
     sole_site_names = ("left_foot_sole", "right_foot_sole")

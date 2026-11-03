@@ -29,7 +29,7 @@ def booster_k1_ppo_runner_cfg(optimizer: str = "adam") -> RslRlOnPolicyRunnerCfg
             activation="elu",
             obs_normalization=True,
             distribution_cfg={
-                "class_name": "rsl_rl.modules.distribution:GaussianDistribution",
+                "class_name": "booster_mjlab.tasks.velocity.rl.distribution:MotorGaitDistribution",
                 "init_std": 1.0,
             },
         ),
@@ -39,6 +39,7 @@ def booster_k1_ppo_runner_cfg(optimizer: str = "adam") -> RslRlOnPolicyRunnerCfg
             obs_normalization=True,
         ),
         algorithm=RslRlPpoAlgorithmCfg(
+            class_name="booster_mjlab.tasks.velocity.rl.ppo:VelocityPPO",
             optimizer=optimizer,
             value_loss_coef=1.0,
             use_clipped_value_loss=True,
@@ -90,7 +91,7 @@ def booster_k1_amp_ppo_runner_cfg(optimizer: str = "adam") -> AmpOnPolicyRunnerC
             activation="elu",
             obs_normalization=True,
             distribution_cfg={
-                "class_name": "rsl_rl.modules.distribution:GaussianDistribution",
+                "class_name": "booster_mjlab.tasks.velocity.rl.distribution:MotorGaitDistribution",
                 "init_std": 1.0,
             },
         ),
@@ -106,6 +107,7 @@ def booster_k1_amp_ppo_runner_cfg(optimizer: str = "adam") -> AmpOnPolicyRunnerC
             loss_fn_kwargs={},
         ),
         algorithm=AmpRslRlPpoAlgorithmCfg(
+            class_name="booster_mjlab.tasks.velocity.rl.ppo:VelocityAmpPPO",
             optimizer=optimizer,
             value_loss_coef=1.0,
             use_clipped_value_loss=True,

@@ -1,10 +1,16 @@
 """Booster K1 velocity configs for the parallel (closed-loop) ankle model."""
 
+from dataclasses import fields, replace
+
 from booster_mjlab.robots.booster_k1.k1_parallel_constants import (
     K1_PARALLEL_ACTION_SCALE,
     K1_PARALLEL_ACTUATED_JOINTS,
     K1_PARALLEL_FREE_RESET_JOINTS,
     get_k1_parallel_robot_cfg,
+)
+from booster_mjlab.robots.booster_k1.torque_speed import (
+    BoosterEntityCfg,
+    BoosterPositionActuatorCfg,
 )
 from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
@@ -58,7 +64,22 @@ def _restrict_joint_terms(cfg: ManagerBasedRlEnvCfg) -> None:
 
 def make_parallel_ankle_cfg(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
     """Convert a serial-ankle K1 velocity config to the parallel-ankle model."""
-    cfg.scene.entities = {"robot": get_k1_parallel_robot_cfg()}
+    robot_cfg = get_k1_parallel_robot_cfg()
+    assert robot_cfg.articulation is not None
+    robot_cfg.articulation = replace(
+        robot_cfg.articulation,
+        actuators=tuple(
+            BoosterPositionActuatorCfg(
+                **{f.name: getattr(actuator, f.name) for f in fields(actuator)}
+            )
+            for actuator in robot_cfg.articulation.actuators
+        ),
+    )
+    cfg.scene.entities = {
+        "robot": BoosterEntityCfg(
+            **{f.name: getattr(robot_cfg, f.name) for f in fields(robot_cfg)}
+        )
+    }
 
     joint_pos_action = cfg.actions["joint_pos"]
     assert isinstance(joint_pos_action, JointPositionActionCfg)

@@ -46,6 +46,9 @@ class GaitFrequencyAction(ActionTerm):
         self._raw_action = torch.zeros((env.num_envs, 1), device=env.device)
         self.frequency = torch.full_like(self._raw_action, cfg.initial_frequency)
         self.phase = torch.zeros_like(self._raw_action)
+        self.raw_delta = torch.zeros_like(self._raw_action)
+        self.raw_second_difference = torch.zeros_like(self._raw_action)
+        self._history_length = torch.zeros_like(self._raw_action, dtype=torch.long)
 
     @property
     def action_dim(self) -> int:
@@ -61,6 +64,13 @@ class GaitFrequencyAction(ActionTerm):
         return (command != 0).any(dim=-1, keepdim=True)
 
     def process_actions(self, actions: torch.Tensor) -> None:
+        # Track before clipping so saturated exploration still incurs a cost.
+        delta = actions - self._raw_action
+        self.raw_second_difference.copy_(
+            torch.where(self._history_length >= 2, delta - self.raw_delta, 0.0)
+        )
+        self.raw_delta.copy_(torch.where(self._history_length >= 1, delta, 0.0))
+        self._history_length.add_(1).clamp_(max=2)
         self._raw_action.copy_(actions)
         low, high = self.cfg.frequency_range
         # Each output replaces the offset from the base, rather than accumulating it.
@@ -86,6 +96,9 @@ class GaitFrequencyAction(ActionTerm):
         self._raw_action[env_ids] = 0.0
         self.frequency[env_ids] = self.cfg.initial_frequency
         self.phase[env_ids] = 0.0
+        self.raw_delta[env_ids] = 0.0
+        self.raw_second_difference[env_ids] = 0.0
+        self._history_length[env_ids] = 0
 
     @property
     def phase_encoding(self) -> torch.Tensor:
