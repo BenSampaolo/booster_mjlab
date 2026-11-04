@@ -461,10 +461,13 @@ class RecordingViserPlayViewer(ViserPlayViewer):
             env_idx, speed = self._push_requests.get_nowait()
             ids = slice(env_idx, env_idx + 1)
             angle = np.random.uniform(0.0, 2.0 * np.pi)
+            strong = speed is not None
             if speed is None:
                 speed = np.random.uniform(0.0, 3.0)
             with self._sim_lock:
                 env = self.env.unwrapped
+                if strong and "standup" in env.command_manager.active_terms:
+                    env.command_manager.get_term("standup").set_enabled(False)
                 robot = env.scene["robot"]
                 velocity = robot.data.root_link_vel_w[ids].clone()
                 velocity[:, 0] = speed * np.cos(angle)
