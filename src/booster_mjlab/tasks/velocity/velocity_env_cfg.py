@@ -543,19 +543,19 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
                         "ang_vel_z": (-1.0, 1.0),
                     },
                     {
-                        "step": 5000 * 24,
+                        "step": 2500 * 24,
                         "lin_vel_x": (-1.0, 1.5),
                         "lin_vel_y": (-1.25, 1.25),
                         "ang_vel_z": (-1.25, 1.25),
                     },
                     {
-                        "step": 10000 * 24,
+                        "step": 5000 * 24,
                         "lin_vel_x": (-1.25, 1.5),
                         "lin_vel_y": (-1.5, 1.5),
                         "ang_vel_z": (-1.5, 1.5),
                     },
                     {
-                        "step": 15000 * 24,
+                        "step": 7500 * 24,
                         "lin_vel_x": (-1.5, 2.5),
                         "lin_vel_y": (-1.5, 1.5),
                         "ang_vel_z": (-math.pi, math.pi),

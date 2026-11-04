@@ -10,12 +10,12 @@ from booster_mjlab.robots.booster_k1.k1_parallel_constants import (
 )
 from booster_mjlab.robots.booster_k1.torque_speed import (
     BoosterEntityCfg,
-    BoosterPositionActuatorCfg,
 )
 from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
     booster_k1_rough_env_cfg,
 )
+from booster_mjlab.tasks.velocity.config.k1.torque_curves import polynomial_actuator_cfg
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
@@ -69,9 +69,7 @@ def make_parallel_ankle_cfg(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
     robot_cfg.articulation = replace(
         robot_cfg.articulation,
         actuators=tuple(
-            BoosterPositionActuatorCfg(
-                **{f.name: getattr(actuator, f.name) for f in fields(actuator)}
-            )
+            polynomial_actuator_cfg(actuator)
             for actuator in robot_cfg.articulation.actuators
         ),
     )

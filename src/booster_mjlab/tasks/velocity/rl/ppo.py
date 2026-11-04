@@ -18,7 +18,7 @@ class _VelocityEntropySchedule:
         iteration = (
             self._entropy_env.common_step_counter / self._entropy_steps_per_iteration
         )
-        progress = min(max((iteration - 15_000) / 5_000, 0.0), 1.0)
+        progress = min(max((iteration - 7_500) / 2_500, 0.0), 1.0)
         self.entropy_coef = (
             self._initial_entropy_coef * (1.0 - progress) + 0.001 * progress
         )

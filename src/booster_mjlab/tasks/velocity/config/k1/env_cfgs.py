@@ -10,7 +10,6 @@ from booster_mjlab.robots.booster_k1.sensors import (
 from booster_mjlab.robots import K1_ACTION_SCALE, get_k1_robot_cfg
 from booster_mjlab.robots.booster_k1.torque_speed import (
     BoosterEntityCfg,
-    BoosterPositionActuatorCfg,
     initialize_torque_speed_limits,
 )
 
@@ -24,6 +23,7 @@ from mjlab.sensor import (
 )
 from mjlab.tasks.velocity import mdp
 
+from booster_mjlab.tasks.velocity.config.k1.torque_curves import polynomial_actuator_cfg
 from booster_mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
 
 
@@ -36,9 +36,7 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     robot_cfg.articulation = replace(
         robot_cfg.articulation,
         actuators=tuple(
-            BoosterPositionActuatorCfg(
-                **{f.name: getattr(actuator, f.name) for f in fields(actuator)}
-            )
+            polynomial_actuator_cfg(actuator)
             for actuator in robot_cfg.articulation.actuators
         ),
     )
