@@ -1,15 +1,21 @@
 """Booster K1 velocity configs for the parallel (closed-loop) ankle model."""
 
+from dataclasses import fields, replace
+
 from booster_mjlab.robots.booster_k1.k1_parallel_constants import (
     K1_PARALLEL_ACTION_SCALE,
     K1_PARALLEL_ACTUATED_JOINTS,
     K1_PARALLEL_FREE_RESET_JOINTS,
     get_k1_parallel_robot_cfg,
 )
+from booster_mjlab.robots.booster_k1.torque_speed import (
+    BoosterEntityCfg,
+)
 from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
     booster_k1_rough_env_cfg,
 )
+from booster_mjlab.tasks.velocity.config.k1.torque_curves import polynomial_actuator_cfg
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
@@ -34,12 +40,16 @@ def actuated_joints_cfg(preserve_order: bool = True) -> SceneEntityCfg:
 
 
 def _restrict_joint_terms(cfg: ManagerBasedRlEnvCfg) -> None:
-    """Point every joint-enumerating term at the actuated joints only."""
+    """Restrict policy joints without exposing the passive ankle linkage or head."""
+    policy_joints = actuated_joints_cfg()
+    policy_joints.joint_names = tuple(
+        name for name in K1_PARALLEL_ACTUATED_JOINTS if not name.startswith("Head_")
+    )
     for group in cfg.observations.values():
         for name in ("joint_pos", "joint_vel"):
             term = group.terms.get(name)
             if term is not None:
-                term.params = {**term.params, "asset_cfg": actuated_joints_cfg()}
+                term.params = {**term.params, "asset_cfg": policy_joints}
 
     # Randomizing the closed loop would start the ankles with a violated
     # constraint, so resets only perturb joints outside it.
@@ -49,16 +59,33 @@ def _restrict_joint_terms(cfg: ManagerBasedRlEnvCfg) -> None:
         reset_joints.params["asset_cfg"] = free_joints
     cfg.events["encoder_bias"].params["asset_cfg"] = actuated_joints_cfg()
 
-    cfg.rewards["standing_pose_l1"].params["asset_cfg"] = actuated_joints_cfg()
+    cfg.rewards["standing_pose"].params["asset_cfg"] = policy_joints
 
 
 def make_parallel_ankle_cfg(cfg: ManagerBasedRlEnvCfg) -> ManagerBasedRlEnvCfg:
     """Convert a serial-ankle K1 velocity config to the parallel-ankle model."""
-    cfg.scene.entities = {"robot": get_k1_parallel_robot_cfg()}
+    robot_cfg = get_k1_parallel_robot_cfg()
+    assert robot_cfg.articulation is not None
+    robot_cfg.articulation = replace(
+        robot_cfg.articulation,
+        actuators=tuple(
+            polynomial_actuator_cfg(actuator)
+            for actuator in robot_cfg.articulation.actuators
+        ),
+    )
+    cfg.scene.entities = {
+        "robot": BoosterEntityCfg(
+            **{f.name: getattr(robot_cfg, f.name) for f in fields(robot_cfg)}
+        )
+    }
 
     joint_pos_action = cfg.actions["joint_pos"]
     assert isinstance(joint_pos_action, JointPositionActionCfg)
-    joint_pos_action.scale = K1_PARALLEL_ACTION_SCALE
+    joint_pos_action.scale = {
+        name: scale
+        for name, scale in K1_PARALLEL_ACTION_SCALE.items()
+        if not name.startswith("Head_")
+    }
 
     _restrict_joint_terms(cfg)
 

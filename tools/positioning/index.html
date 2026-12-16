@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goalkeeper positioning playground</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #101821; color: #e6edf5; font: 16px system-ui, sans-serif; }
+main { max-width: 1160px; margin: auto; padding: 24px; }
+h1 { margin: 0 0 8px; font-size: 27px; } p { line-height: 1.55; }
+.intro { color: #adbdce; margin-top: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 730px) 290px; gap: 24px; }
+canvas { display: block; width: 100%; background: #162a2b; border: 1px solid #375051; border-radius: 12px; cursor: crosshair; touch-action: none; }
+aside { padding: 2px 0; } h2 { font-size: 17px; margin-top: 22px; }
+.readout { font-size: 23px; font-variant-numeric: tabular-nums; color: #9deacb; }
+.small { color: #adbdce; font-size: 13px; }
+.legend { height: 12px; border-radius: 6px; background: linear-gradient(90deg, #30294b, #49858c, #9fe2bc); }
+.ends { display: flex; justify-content: space-between; font-size: 12px; color: #adbdce; margin-top: 6px; }
+.key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 7px; background: #ffba65; }
+.key.keeper { background: #fff; }
+footer { margin-top: 22px; border-top: 1px solid #34404e; }
+@media (max-width: 800px) { .layout { grid-template-columns: 1fr; } aside { padding: 0; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Goalkeeper positioning · simple geometric rule</h1>
+<p class="intro">Move your cursor over the field to move the ball. On touchscreens, drag. No training or simulator is running.</p>
+<div class="layout">
+<canvas id="field" width="730" height="690" aria-label="Interactive top-down field: move the pointer to position the ball"></canvas>
+<aside>
+<p><span class="key"></span>Ball follows your cursor<br><span class="key keeper"></span>Recommended keeper position</p>
+<h2>Recommended position</h2>
+<div class="readout" id="position"></div>
+<p class="small">X = left/right of goal centre.<br>Y = metres forward from goal line.</p>
+<h2>Distance from the target</h2>
+<div class="legend"></div><div class="ends"><span>Farther away</span><span>At the target</span></div>
+<p class="small">The heatmap shows closeness to the white marker, using a fixed colour scale. It does not estimate save probability.</p>
+<h2>Target distance from goal centre</h2>
+<div class="readout" id="distance"></div>
+<p class="small">Always below 0.8 m. The dashed keeper-area boundary does not change the rule.</p>
+<h2>The simple idea</h2>
+<p>Stay between the goal centre and the ball. Move out a little as the ball moves away, but smoothly limit how far you leave the goal.</p>
+<p class="small">The orange centre line shows this alignment. Faint lines show the two goalposts.</p>
+</aside>
+</div>
+<footer>
+<p class="small"><strong>A positioning heuristic, not an optimal-save calculation.</strong> Starting choices: maximum distance from goal centre 0.8 m; smooth transition length 1.2 m. The target moves at most two-thirds of the ball’s displacement, with no animation delay or previous-frame state. Real task geometry: goal opening 1.588 m, movement area 3 × 1.5 m. The 20 cm marker radius is illustrative.</p>
+<p class="small">Rule: multiply the ball’s X and Y coordinates by <code>0.8 / sqrt(1.2² + X² + Y²)</code>. A possible positioning score is simply minus squared distance to this target. The heatmap uses that distance; it does not search for an interception. This rule does not account for shot velocity, turning, diving, opponents or commanded kicks. The shared goalkeeper task now rewards closeness to this target with a tightening curriculum. This heatmap still shows distance only, not the curriculum reward.</p>
+</footer>
+</main>
+<script src="score.js"></script>
+<script>
+const canvas = document.getElementById('field');
+const ctx = canvas.getContext('2d');
+const scale = 136, originX = 365, originY = 625;
+let ball = {x: 0.6, y: 3.2};
+let queued = false;
+const screen = p => ({x: originX + p.x * scale, y: originY - p.y * scale});
+function line(a, b, color, width = 1) {
+  const p = screen(a), q = screen(b);
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+}
+function circle(p, radius, fill, stroke) {
+  const s = screen(p); ctx.beginPath(); ctx.arc(s.x, s.y, radius, 0, 2 * Math.PI);
+  ctx.fillStyle = fill; ctx.fill();
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+}
+function draw() {
+  queued = false;
+  const {best, candidates} = Positioning.solve(ball);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let x = -2.5; x <= 2.5; x += 0.5) line({x, y: 0}, {x, y: 4.5}, '#ffffff0d');
+  for (let y = 0; y <= 4.5; y += 0.5) line({x: -2.5, y}, {x: 2.5, y}, '#ffffff0d');
+  for (const candidate of candidates) {
+    const t = Math.exp(candidate.score);
+    const p = screen(candidate);
+    const c = [48 + 111 * t, 41 + 185 * t, 75 + 113 * t];
+    ctx.fillStyle = `rgb(${c.join(',')})`;
+    ctx.fillRect(p.x - 0.0375 * scale, p.y - 0.0375 * scale, 0.075 * scale + 0.5, 0.075 * scale + 0.5);
+  }
+  const area = screen({x: -1.5, y: 1.5});
+  ctx.strokeStyle = '#dbf0e2aa'; ctx.setLineDash([6, 5]);
+  ctx.strokeRect(area.x, area.y, 3 * scale, 1.5 * scale); ctx.setLineDash([]);
+  line(ball, {x: -Positioning.settings.halfWidth, y: 0}, '#ffba6540');
+  line(ball, {x: Positioning.settings.halfWidth, y: 0}, '#ffba6540');
+  line(ball, {x: 0, y: 0}, '#ffba65', 2);
+  line({x: -2.5, y: 0}, {x: 2.5, y: 0}, '#d9e7e5', 2);
+  const half = Positioning.settings.halfWidth;
+  line({x: -half, y: 0}, {x: -half, y: -0.22}, '#fff', 5);
+  line({x: half, y: 0}, {x: half, y: -0.22}, '#fff', 5);
+  line({x: -half, y: -0.22}, {x: half, y: -0.22}, '#ffffff80', 2);
+  circle(best, Positioning.settings.radius * scale, '#ffffff28', '#fff');
+  circle(best, 5, '#fff'); circle(ball, 10, '#ffba65', '#162a2b');
+  ctx.font = '13px system-ui'; ctx.fillStyle = '#dbf0e2';
+  ctx.fillText('KEEPER MOVEMENT AREA', area.x + 8, area.y - 10);
+  ctx.fillText('GOAL', originX - 18, originY + 51);
+  ctx.fillText('Upfield ↑', 23, 29);
+  document.getElementById('position').textContent = `X ${best.x.toFixed(2)} m · Y ${best.y.toFixed(2)} m`;
+  document.getElementById('distance').textContent = `${Math.hypot(best.x, best.y).toFixed(2)} m`;
+}
+canvas.addEventListener('pointermove', event => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (event.clientX - rect.left) * canvas.width / rect.width;
+  const y = (event.clientY - rect.top) * canvas.height / rect.height;
+  ball = {x: Math.max(-2.5, Math.min(2.5, (x - originX) / scale)),
+    y: Math.max(0.08, Math.min(4.5, (originY - y) / scale))};
+  if (!queued) { queued = true; requestAnimationFrame(draw); }
+});
+draw();
+</script>
+</body>
+</html>

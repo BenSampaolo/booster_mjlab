@@ -393,9 +393,9 @@ class AmpPPO(PPO):
 
         return super().load(loaded_dict, load_cfg, strict)
 
-    @staticmethod
+    @classmethod
     def construct_algorithm(
-        obs: TensorDict, env: VecEnv, cfg: dict, device: str
+        cls, obs: TensorDict, env: VecEnv, cfg: dict, device: str
     ) -> AmpPPO:
         """Construct the AmpPPO algorithm.
 
@@ -418,7 +418,7 @@ class AmpPPO(PPO):
         )
         cfg["algorithm"] = resolve_symmetry_config(cfg["algorithm"], env)
 
-        # Remove class_name from algorithm config (we're constructing AmpPPO, not the resolved class)
+        # The caller has already resolved the algorithm class.
         cfg["algorithm"].pop("class_name", None)
 
         # Create actor and critic
@@ -441,7 +441,7 @@ class AmpPPO(PPO):
         amp, _ = construct_amp(obs, env, cfg, device)
 
         # Create AmpPPO
-        alg = AmpPPO(
+        alg = cls(
             actor=actor,
             critic=critic,
             storage=storage,

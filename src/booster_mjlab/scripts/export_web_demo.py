@@ -432,7 +432,6 @@ def build_scene_metadata(
             raise ValueError(f"Body {node['body']} missing from the web model")
 
     scene = {
-        "source_run": md.get("run_path", "unknown"),
         "xml": "k1_web.xml",
         "meshes": [f"meshes/{f}" for f in mesh_files],
         "render": {"glb": "robot.glb", "nodes": render_nodes},

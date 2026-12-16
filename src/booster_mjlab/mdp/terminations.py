@@ -14,6 +14,18 @@ if TYPE_CHECKING:
 _DEFAULT_ASSET_CFG = SceneEntityCfg("robot")
 
 
+def excessive_velocity(
+    env: ManagerBasedRlEnv,
+    max_base_speed: float,
+    max_joint_speed: float,
+    asset_cfg: SceneEntityCfg = _DEFAULT_ASSET_CFG,
+) -> torch.Tensor:
+    asset = env.scene[asset_cfg.name]
+    base_speed = asset.data.root_link_lin_vel_w.norm(dim=-1)
+    joint_speed = asset.data.joint_vel[:, asset_cfg.joint_ids].abs()
+    return (base_speed > max_base_speed) | (joint_speed > max_joint_speed).any(dim=-1)
+
+
 def stochastic_bad_orientation(
     env: ManagerBasedRlEnv,
     limit_angle: float,

@@ -37,3 +37,7 @@ mjlab = { git = "https://github.com/mujocolab/mjlab", rev = "b517e0c489139e7fcee
 
 [dependency-groups]
 dev = ["ruff>=0.14.4"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
