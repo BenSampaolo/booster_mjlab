@@ -11,11 +11,11 @@ from booster_mjlab.robots.booster_k1.k1_parallel_constants import (
 from booster_mjlab.robots.booster_k1.torque_speed import (
     BoosterEntityCfg,
 )
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
+from booster_mjlab.locomotion.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
     booster_k1_rough_env_cfg,
 )
-from booster_mjlab.tasks.velocity.config.k1.torque_curves import polynomial_actuator_cfg
+from booster_mjlab.locomotion.config.k1.torque_curves import polynomial_actuator_cfg
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg

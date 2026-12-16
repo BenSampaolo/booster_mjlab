@@ -6,7 +6,7 @@ from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.managers.observation_manager import ObservationTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 
-from booster_mjlab.tasks.velocity.mdp.arm_control import (
+from booster_mjlab.locomotion.mdp.arm_control import (
     LEG_JOINTS,
     ArmAwarePosturePenalty,
     ArmControlActionCfg,

@@ -5,13 +5,13 @@ from booster_mjlab.rl.config import (
     RslRlOnPolicyRunnerCfg,
     RslRlSymmetryCfg,
 )
-from booster_mjlab.tasks.velocity.config.k1.rl_cfg import (
+from booster_mjlab.locomotion.config.k1.rl_cfg import (
     booster_k1_amp_ppo_runner_cfg,
     booster_k1_ppo_runner_cfg,
 )
 
 _AUGMENTATION_FUNC = (
-    "booster_mjlab.tasks.velocity.mdp.observations:augment_symmetries_parallel"
+    "booster_mjlab.locomotion.mdp.observations:augment_symmetries_parallel"
 )
 
 PARALLEL_MOTION_TRANSFORM = (

@@ -1,11 +1,11 @@
 from mjlab.tasks.registry import register_mjlab_task
 
-from .arm_cfg import booster_k1_arm_control_env_cfg
-from .env_cfgs import (
+from booster_mjlab.locomotion.config.k1.arm_cfg import booster_k1_arm_control_env_cfg
+from booster_mjlab.locomotion.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
     booster_k1_rough_env_cfg,
 )
-from .rl_cfg import (
+from booster_mjlab.locomotion.config.k1.rl_cfg import (
     booster_k1_amp_ppo_runner_cfg,
     booster_k1_amp_ppo_symmetric_runner_cfg,
     booster_k1_ppo_runner_cfg,

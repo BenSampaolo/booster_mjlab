@@ -24,15 +24,15 @@ from mjlab.sim import MujocoCfg, SimulationCfg
 from mjlab.tasks.velocity import mdp
 
 from booster_mjlab.mdp.terrain import randomize_terrain_contact
-from booster_mjlab.tasks.velocity.mdp.actions import BodyJointPositionActionCfg
-from booster_mjlab.tasks.velocity.mdp.curriculums import commands_vel_linear
-from booster_mjlab.tasks.velocity.mdp.events import DurationCoupledPush
-from booster_mjlab.tasks.velocity.mdp.gait import (
+from booster_mjlab.locomotion.mdp.actions import BodyJointPositionActionCfg
+from booster_mjlab.locomotion.mdp.curriculums import commands_vel_linear
+from booster_mjlab.locomotion.mdp.events import DurationCoupledPush
+from booster_mjlab.locomotion.mdp.gait import (
     GaitFrequencyActionCfg,
     gait_frequency,
     gait_phase,
 )
-from booster_mjlab.tasks.velocity.mdp.rewards import (
+from booster_mjlab.locomotion.mdp.rewards import (
     feet_clearance_minimum,
     feet_swing,
     feet_swing_height_minimum,
@@ -44,7 +44,7 @@ from booster_mjlab.tasks.velocity.mdp.rewards import (
     upper_body_posture_penalty,
     variable_upright,
 )
-from booster_mjlab.tasks.velocity.mdp.velocity_command import UniformVelocityCommandCfg
+from booster_mjlab.locomotion.mdp.velocity_command import UniformVelocityCommandCfg
 from mjlab.terrains import TerrainEntityCfg
 from mjlab.terrains.config import flat, hf_pyramid_slope, perlin_noise, random_rough
 from mjlab.terrains.terrain_generator import TerrainGeneratorCfg

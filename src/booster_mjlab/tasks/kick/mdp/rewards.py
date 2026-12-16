@@ -18,11 +18,11 @@ from mjlab.tasks.velocity.mdp.rewards import (
 )
 from mjlab.utils.lab_api.math import quat_apply_inverse
 
-from booster_mjlab.tasks.velocity.mdp.arm_control import (
+from booster_mjlab.locomotion.mdp.arm_control import (
     LEG_JOINTS,
     arm_aware_action_rate,
 )
-from booster_mjlab.tasks.velocity.mdp.rewards import (
+from booster_mjlab.locomotion.mdp.rewards import (
     gait_frequency_rate_l2,
     gait_frequency_second_difference_l2,
     upper_body_posture_penalty as _UpperBodyPosturePenalty,

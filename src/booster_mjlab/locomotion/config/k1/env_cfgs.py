@@ -23,8 +23,8 @@ from mjlab.sensor import (
 )
 from mjlab.tasks.velocity import mdp
 
-from booster_mjlab.tasks.velocity.config.k1.torque_curves import polynomial_actuator_cfg
-from booster_mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
+from booster_mjlab.locomotion.config.k1.torque_curves import polynomial_actuator_cfg
+from booster_mjlab.locomotion.velocity_env_cfg import make_velocity_env_cfg
 
 
 def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:

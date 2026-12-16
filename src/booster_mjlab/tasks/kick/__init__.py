@@ -1,6 +1,6 @@
 from mjlab.tasks.registry import register_mjlab_task
 
-from booster_mjlab.tasks.velocity.config.k1.rl_cfg import (
+from booster_mjlab.locomotion.config.k1.rl_cfg import (
     booster_k1_symmetric_ppo_runner_cfg,
 )
 

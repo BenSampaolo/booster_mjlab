@@ -26,11 +26,11 @@ from booster_mjlab.environment.ball.sphere import get_ball_cfg
 from booster_mjlab.mdp.terrain import randomize_terrain_contact
 from booster_mjlab.mdp.terminations import excessive_velocity
 from booster_mjlab.robots import K1_ACTION_SCALE, get_k1_robot_cfg
-from booster_mjlab.tasks.velocity.mdp.arm_control import (
+from booster_mjlab.locomotion.mdp.arm_control import (
     ArmControlAction,
     ArmControlActionCfg,
 )
-from booster_mjlab.tasks.velocity.mdp.events import DurationCoupledPush
+from booster_mjlab.locomotion.mdp.events import DurationCoupledPush
 
 from . import mdp
 from .command import KickCommandCfg, change_request, kick_observation, kick_reward
