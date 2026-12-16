@@ -379,29 +379,39 @@ class AmpPPO(PPO):
         return saved_dict
 
     def load(self, loaded_dict: dict, load_cfg: dict | None, strict: bool) -> bool:
-        """Load specified models from a saved dict."""
-        if "discriminator_state_dict" in loaded_dict:
+        """Load selected components, or all available components when unspecified.
+
+        In addition to PPO's flags, ``load_cfg`` accepts ``discriminator`` and
+        ``discriminator_optimizer``. Explicit selections leave other components
+        untouched, including during actor-only playback.
+        """
+        load_discriminator = (
+            "discriminator_state_dict" in loaded_dict
+            if load_cfg is None
+            else bool(load_cfg.get("discriminator"))
+        )
+        if load_discriminator:
             self.amp.discriminator.load_state_dict(
                 loaded_dict["discriminator_state_dict"], strict=strict
             )
 
-        load_optimizer = load_cfg is None or bool(load_cfg.get("optimizer"))
-        if load_optimizer and "discriminator_optimizer_state_dict" in loaded_dict:
+        load_optimizer = (
+            "discriminator_optimizer_state_dict" in loaded_dict
+            if load_cfg is None
+            else bool(load_cfg.get("discriminator_optimizer"))
+        )
+        if load_optimizer:
             self.discriminator_optimizer.load_state_dict(
                 loaded_dict["discriminator_optimizer_state_dict"]
             )
 
         return super().load(loaded_dict, load_cfg, strict)
 
-    @staticmethod
+    @classmethod
     def construct_algorithm(
-        obs: TensorDict, env: VecEnv, cfg: dict, device: str
+        cls, obs: TensorDict, env: VecEnv, cfg: dict, device: str
     ) -> AmpPPO:
-        """Construct the AmpPPO algorithm.
-
-        Uses the base PPO.construct_algorithm to create actor, critic, and storage,
-        then wraps them in AmpPPO with the discriminator and motion loader.
-        """
+        """Construct this algorithm class with actor, critic, storage and AMP."""
         # Resolve class callables for actor/critic
         actor_class: type[MLPModel] = resolve_callable(cfg["actor"].pop("class_name"))
         critic_class: type[MLPModel] = resolve_callable(cfg["critic"].pop("class_name"))
@@ -418,7 +428,7 @@ class AmpPPO(PPO):
         )
         cfg["algorithm"] = resolve_symmetry_config(cfg["algorithm"], env)
 
-        # Remove class_name from algorithm config (we're constructing AmpPPO, not the resolved class)
+        # The caller resolved the algorithm class before invoking this factory.
         cfg["algorithm"].pop("class_name", None)
 
         # Create actor and critic
@@ -441,7 +451,7 @@ class AmpPPO(PPO):
         amp, _ = construct_amp(obs, env, cfg, device)
 
         # Create AmpPPO
-        alg = AmpPPO(
+        alg = cls(
             actor=actor,
             critic=critic,
             storage=storage,

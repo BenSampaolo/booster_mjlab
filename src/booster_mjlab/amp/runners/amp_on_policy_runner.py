@@ -107,7 +107,7 @@ class AmpOnPolicyRunner(AmpRunner, MjlabOnPolicyRunner):
                 "[INFO] Warm start: loading actor, critic and discriminator weights only; "
                 "optimizer state and iteration counter start fresh."
             )
-            load_cfg = {"actor": True, "critic": True}
+            load_cfg = {"actor": True, "critic": True, "discriminator": True}
         return super().load(
             path, load_cfg=load_cfg, strict=strict, map_location=map_location
         )

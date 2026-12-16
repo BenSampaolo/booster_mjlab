@@ -1,5 +1,6 @@
 """Booster K1 constants."""
 
+from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -325,10 +326,10 @@ def get_k1_robot_cfg(
       default_collisions: Collision config tuple.
     """
     return EntityCfg(
-        init_state=default_keyframe,
-        collisions=default_collisions,
+        init_state=deepcopy(default_keyframe),
+        collisions=deepcopy(default_collisions),
         spec_fn=get_spec,
-        articulation=K1_ARTICULATION,
+        articulation=deepcopy(K1_ARTICULATION),
     )
 
 

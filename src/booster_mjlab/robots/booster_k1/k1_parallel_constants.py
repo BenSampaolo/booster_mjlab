@@ -7,6 +7,7 @@ drive joints take their slots in the actuated-joint ordering, so the 22-wide
 action and joint-observation layout is unchanged from the serial model.
 """
 
+from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -266,10 +267,10 @@ def get_k1_parallel_robot_cfg(
     but builds the closed-loop ankle model.
     """
     return EntityCfg(
-        init_state=default_keyframe,
-        collisions=default_collisions,
+        init_state=deepcopy(default_keyframe),
+        collisions=deepcopy(default_collisions),
         spec_fn=get_spec,
-        articulation=K1_PARALLEL_ARTICULATION,
+        articulation=deepcopy(K1_PARALLEL_ARTICULATION),
     )
 
 

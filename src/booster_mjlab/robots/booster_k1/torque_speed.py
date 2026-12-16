@@ -104,11 +104,13 @@ class TorqueSpeedLimits:
         return effort
 
     def update(self, entity: Entity, model: ModelBridge) -> None:
-        limit = self.max_effort(entity.data.joint_vel[:, self.target_ids])
+        velocity = entity.data.joint_vel[:, self.target_ids]
+        limit = self.max_effort(velocity)
+        # Derate only torque in the direction of motion; retain peak braking.
+        lower = torch.where(velocity < 0, -limit, -self.peak)
+        upper = torch.where(velocity > 0, limit, self.peak)
         # Read through the bridge: model expansion may replace the backing array.
-        model.actuator_forcerange[:, self.ctrl_ids, :] = torch.stack(
-            (-limit, limit), -1
-        )
+        model.actuator_forcerange[:, self.ctrl_ids, :] = torch.stack((lower, upper), -1)
 
 
 @dataclass

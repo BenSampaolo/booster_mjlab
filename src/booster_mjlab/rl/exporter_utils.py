@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import onnx
+import torch
 
 from mjlab.actuator.pd_actuator import IdealPdActuator
 from mjlab.entity import Entity
 from mjlab.envs import ManagerBasedRlEnv
+from mjlab.envs.mdp.actions import JointPositionAction
 from mjlab.rl.exporter_utils import (
     attach_metadata_to_onnx as _mjlab_attach_metadata_to_onnx,
 )
@@ -81,53 +83,44 @@ def attach_exclusion_metadata(env: ManagerBasedRlEnv, onnx_path: str) -> None:
 def get_base_metadata(
     env: ManagerBasedRlEnv, run_path: str
 ) -> dict[str, list | str | float]:
-    """Build ONNX metadata, fixing PD gains for python-PD-backed actuators."""
+    """Build joint metadata in the position action's target order.
+
+    Builtin gains use global control indices; Python PD gains come from the
+    actuator itself. Environment zero supplies the canonical export values.
+    """
     robot: Entity = env.scene["robot"]
+    action = env.action_manager.get_term("joint_pos")
+    if not isinstance(action, JointPositionAction) or action.cfg.entity_name != "robot":
+        raise ValueError("ONNX joint metadata requires a robot JointPositionAction")
     md = _mjlab_get_base_metadata(env, run_path)
-    _remove_passive_joints_from_metadata(robot, md)
-
-    if not any(isinstance(a, IdealPdActuator) for a in robot.actuators):
-        return md
-
-    overrides: dict[str, tuple[float, float]] = {}
+    gains: dict[str, tuple[float, float]] = {}
     for act in robot.actuators:
-        if not isinstance(act, IdealPdActuator):
-            continue
-        # stiffness/damping have shape (num_envs, num_joints); env 0 is canonical.
-        kp = act.stiffness[0].cpu().tolist()
-        kd = act.damping[0].cpu().tolist()
-        for name, p, d in zip(act.target_names, kp, kd):
-            overrides[name] = (p, d)
-
-    new_kp: list[float] = []
-    new_kd: list[float] = []
-    for jname, kp_default, kd_default in zip(
-        md["joint_names"], md["joint_stiffness"], md["joint_damping"]
-    ):
-        if jname in overrides:
-            p, d = overrides[jname]
-            new_kp.append(p)
-            new_kd.append(d)
+        if isinstance(act, IdealPdActuator):
+            kp = act.stiffness[0].cpu().tolist()
+            kd = act.damping[0].cpu().tolist()
         else:
-            new_kp.append(kp_default)
-            new_kd.append(kd_default)
-    md["joint_stiffness"] = new_kp
-    md["joint_damping"] = new_kd
-    return md
+            ctrl_ids = act.global_ctrl_ids.cpu().numpy()
+            kp = env.sim.mj_model.actuator_gainprm[ctrl_ids, 0].tolist()
+            kd = (-env.sim.mj_model.actuator_biasprm[ctrl_ids, 2]).tolist()
+        for name, p, d in zip(act.target_names, kp, kd, strict=True):
+            if name in gains:
+                raise ValueError(f"Multiple actuators target joint {name!r}")
+            gains[name] = (p, d)
 
-
-def _remove_passive_joints_from_metadata(robot: Entity, md: dict) -> None:
-    """Align joint metadata with the entity's naturally ordered actuated joints."""
-    actuated_names = {
-        name for actuator in robot.actuators for name in actuator.target_names
-    }
-    actuated_ids = [
-        index for index, name in enumerate(robot.joint_names) if name in actuated_names
-    ]
-
-    md["joint_names"] = [robot.joint_names[index] for index in actuated_ids]
+    names = list(action.target_names)
+    missing = [name for name in names if name not in gains]
+    if missing:
+        raise ValueError(f"No actuator gains for action joints: {missing}")
+    md["joint_names"] = names
+    md["joint_stiffness"] = [gains[name][0] for name in names]
+    md["joint_damping"] = [gains[name][1] for name in names]
     md["default_joint_pos"] = (
-        robot.data.default_joint_pos[0, actuated_ids].cpu().tolist()
+        robot.data.default_joint_pos[0, action.target_ids].cpu().tolist()
+    )
+    md["action_scale"] = (
+        action.scale[0].cpu().tolist()
+        if isinstance(action.scale, torch.Tensor)
+        else [action.scale] * len(names)
     )
 
     joint_field_lengths = {
@@ -142,3 +135,4 @@ def _remove_passive_joints_from_metadata(robot: Entity, md: dict) -> None:
     }
     if len(set(joint_field_lengths.values())) != 1:
         raise ValueError(f"ONNX joint metadata is misaligned: {joint_field_lengths}")
+    return md
