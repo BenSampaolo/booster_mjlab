@@ -45,12 +45,25 @@ class TorqueSpeedLimits:
         self.target_ids = torch.cat([a.target_ids for a in actuators])
         self.ctrl_ids = torch.cat([a.global_ctrl_ids for a in actuators])
         peaks, speeds, widths = [], [], []
+        curve_ids: list[int] = []
+        curves: list[tuple[float, ...]] = []
         for actuator in actuators:
             cfg = actuator.cfg
             assert isinstance(cfg, BoosterPositionActuatorCfg)
             assert cfg.effort_limit is not None
             speed = cfg.motor.velocity_limit
             peak = cfg.effort_limit
+            count = actuator.target_ids.numel()
+            coefficients = cfg.motor.torque_coefficients
+            if coefficients is not None:
+                if speed is None or not math.isfinite(speed) or speed <= 0:
+                    raise ValueError(
+                        "Motor curves require a finite positive velocity_limit"
+                    )
+                if not coefficients or not all(map(math.isfinite, coefficients)):
+                    raise ValueError("Expected nonempty, finite torque coefficients")
+                curve_ids.extend(range(len(peaks), len(peaks) + count))
+                curves.extend([coefficients] * count)
             if speed is not None and speed <= 0:
                 peak, speed, width = 0.0, 0.0, 1.0
             elif speed is None or not math.isfinite(speed):
@@ -59,7 +72,6 @@ class TorqueSpeedLimits:
                 knee = cfg.motor.effective_knee_point_velocity
                 assert knee is not None
                 width = max(speed - knee, 1e-6)
-            count = actuator.target_ids.numel()
             peaks.extend([peak] * count)
             speeds.extend([speed] * count)
             widths.extend([width] * count)
@@ -67,11 +79,29 @@ class TorqueSpeedLimits:
         self.peak = torch.tensor(peaks, device=device)
         self.speed = torch.tensor(speeds, device=device)
         self.width = torch.tensor(widths, device=device)
+        self.curve_ids = torch.tensor(curve_ids, dtype=torch.long, device=device)
+        if curves:
+            size = max(map(len, curves))
+            padded = [c + (0.0,) * (size - len(c)) for c in curves]
+            self.coefficients = torch.tensor(
+                padded, device=device, dtype=torch.float32
+            ).T.unbind()
+            self.curve_speed = self.speed[self.curve_ids]
+            self.curve_peak = self.peak[self.curve_ids]
 
     def max_effort(self, velocity: torch.Tensor) -> torch.Tensor:
         # Divide before multiplying so disabled motors cannot produce 0 * infinity.
         fraction = ((self.speed - velocity.abs()) / self.width).clamp(0.0, 1.0)
-        return self.peak * fraction
+        effort = self.peak * fraction
+        if self.curve_ids.numel():
+            speed = velocity[..., self.curve_ids].abs() / self.curve_speed
+            x = speed.clamp_max(1.0)
+            torque = self.coefficients[-1]
+            for coefficient in reversed(self.coefficients[:-1]):
+                torque = torque * x + coefficient
+            torque = torque.clamp_min(0.0).minimum(self.curve_peak)
+            effort[..., self.curve_ids] = torch.where(speed < 1.0, torque, 0.0)
+        return effort
 
     def update(self, entity: Entity, model: ModelBridge) -> None:
         limit = self.max_effort(entity.data.joint_vel[:, self.target_ids])
