@@ -19,13 +19,20 @@ class ActuatorConfig:
     """Motor reflected inertia / armature (kg*m^2)."""
 
     effort_limit: float
-    """Peak torque (N*m). Available in full only below ``knee_point_velocity``."""
+    """Peak torque (N*m)."""
 
     velocity_limit: float | None = None
     """No-load speed (rad/s), or None for a constant torque limit."""
 
     knee_point_velocity: float | None = None
     """Start of linear torque derating (rad/s); defaults to no-load speed."""
+
+    torque_coefficients: tuple[float, ...] | None = None
+    """Torque (N*m) in ascending powers of |speed| / velocity_limit.
+
+    Replaces linear derating up to the no-load speed. For example, (10, 0, -10)
+    gives 10 N*m at rest and 7.5 N*m at half speed.
+    """
 
     stiffness: float
     """PD position gain (N*m/rad)."""
