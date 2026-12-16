@@ -3,8 +3,8 @@ from mjlab.managers import ObservationGroupCfg, ObservationTermCfg
 from mjlab.managers.scene_entity_config import SceneEntityCfg
 from mjlab.tasks.velocity import mdp
 
+from booster_mjlab.amp.k1 import k1_amp_runner_cfg
 from booster_mjlab.amp.runners import AmpOnPolicyRunnerCfg
-from booster_mjlab.tasks.velocity.config.k1.rl_cfg import booster_k1_amp_ppo_runner_cfg
 
 from .env_cfgs import booster_k1_flat_env_cfg, booster_k1_rough_env_cfg
 
@@ -39,8 +39,7 @@ def booster_k1_rough_amp_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
 
 def booster_k1_standup_amp_runner_cfg() -> AmpOnPolicyRunnerCfg:
-    cfg = booster_k1_amp_ppo_runner_cfg()
-    cfg.experiment_name = "k1_standup_amp"
+    cfg = k1_amp_runner_cfg("k1_standup_amp")
     cfg.dataset_root = "../GMR/local_standup/fallAndGetUp3_subject1_k1_3066f.pkl"
     cfg.dataset_augmentations = None
     cfg.style_reward_weight = 0.3
