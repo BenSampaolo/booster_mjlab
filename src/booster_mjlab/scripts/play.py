@@ -44,12 +44,20 @@ def main() -> None:
     record_dir = _pop_flag(argv, "--record-dir")
     sys.argv = [sys.argv[0], *argv]
 
-    # Viser viewer with a record button.
-    mjlab_play.ViserPlayViewer = functools.partial(  # type: ignore[assignment]
-        RecordingViserPlayViewer,
-        video_dir=record_dir or DEFAULT_VIDEO_DIR,
-    )
+    # Viser viewer with a record button and the selected task's training horizon.
+    run_play = mjlab_play.run_play
 
+    def run_with_viewer(task_id: str, cfg: mjlab_play.PlayConfig) -> None:
+        agent_cfg = mjlab_play.load_rl_cfg(task_id)
+        mjlab_play.ViserPlayViewer = functools.partial(  # type: ignore[assignment]
+            RecordingViserPlayViewer,
+            video_dir=record_dir or DEFAULT_VIDEO_DIR,
+            max_iterations=agent_cfg.max_iterations,
+            num_steps_per_env=agent_cfg.num_steps_per_env,
+        )
+        run_play(task_id, cfg)
+
+    mjlab_play.run_play = run_with_viewer
     mjlab_play.main()
 
 

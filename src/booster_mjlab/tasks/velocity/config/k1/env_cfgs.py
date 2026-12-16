@@ -1,29 +1,70 @@
 """Booster K1 velocity tracking environment configurations."""
 
+from dataclasses import fields, replace
+from functools import partial
+
+import mujoco
+
 from booster_mjlab.robots.booster_k1.sensors import (
     FootClearanceSensorCfg,
     FootSoleGridPatternCfg,
 )
 
 from booster_mjlab.robots import K1_ACTION_SCALE, get_k1_robot_cfg
+from booster_mjlab.robots.booster_k1.torque_speed import (
+    BoosterEntityCfg,
+    initialize_torque_speed_limits,
+)
 
 from mjlab.envs import ManagerBasedRlEnvCfg
 from mjlab.envs.mdp.actions import JointPositionActionCfg
+from mjlab.managers.event_manager import EventTermCfg
 from mjlab.sensor import (
     ContactMatch,
     ContactSensorCfg,
+    GridPatternCfg,
+    TerrainHeightSensorCfg,
     ObjRef,
 )
 from mjlab.tasks.velocity import mdp
 
+from booster_mjlab.tasks.velocity.config.k1.torque_curves import polynomial_actuator_cfg
 from booster_mjlab.tasks.velocity.velocity_env_cfg import make_velocity_env_cfg
+
+
+def box_head_spec(spec_fn):
+    spec = spec_fn()
+    head = spec.geom("head_2_collision")
+    # Same mesh-local bounding box as the goalkeeper (metres, half extents).
+    head.type = mujoco.mjtGeom.mjGEOM_BOX
+    head.meshname = ""
+    head.pos = (0.00021, -0.00010, 0.06213)
+    head.size = (0.06230, 0.07834, 0.08894)
+    return spec
 
 
 def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     """Create Booster K1 rough terrain velocity tracking configuration."""
     cfg = make_velocity_env_cfg()
 
-    cfg.scene.entities = {"robot": get_k1_robot_cfg()}
+    robot_cfg = get_k1_robot_cfg()
+    robot_cfg.spec_fn = partial(box_head_spec, robot_cfg.spec_fn)
+    assert robot_cfg.articulation is not None
+    robot_cfg.articulation = replace(
+        robot_cfg.articulation,
+        actuators=tuple(
+            polynomial_actuator_cfg(actuator)
+            for actuator in robot_cfg.articulation.actuators
+        ),
+    )
+    cfg.scene.entities = {
+        "robot": BoosterEntityCfg(
+            **{f.name: getattr(robot_cfg, f.name) for f in fields(robot_cfg)}
+        )
+    }
+    cfg.events["initialize_torque_speed_limits"] = EventTermCfg(
+        mode="startup", func=initialize_torque_speed_limits
+    )
 
     site_names = ("left_foot", "right_foot")
     sole_site_names = ("left_foot_sole", "right_foot_sole")
@@ -87,6 +128,15 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
         nonfoot_ground_cfg,
         self_collision_cfg,
         foot_height_scan,
+        TerrainHeightSensorCfg(
+            name="base_height_scan",
+            frame=ObjRef(type="body", name="Trunk", entity="robot"),
+            pattern=GridPatternCfg(size=(0.0, 0.0)),
+            ray_alignment="yaw",
+            max_distance=2.0,
+            exclude_parent_body=True,
+            include_geom_groups=(0,),
+        ),
     )
 
     if (
@@ -97,7 +147,11 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
     joint_pos_action = cfg.actions["joint_pos"]
     assert isinstance(joint_pos_action, JointPositionActionCfg)
-    joint_pos_action.scale = K1_ACTION_SCALE
+    joint_pos_action.scale = {
+        name: scale
+        for name, scale in K1_ACTION_SCALE.items()
+        if not name.startswith("Head_")
+    }
 
     cfg.viewer.body_name = "Trunk"
 
@@ -109,6 +163,7 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
     cfg.events["foot_friction"].params["asset_cfg"].geom_names = geom_names
     cfg.events["trunk_inertia"].params["asset_cfg"].body_names = ("Trunk",)
+    cfg.events["push_robot"].params["asset_cfg"].body_names = ("Trunk",)
     # Every body but the trunk. Name resolution is a fullmatch, so the lookahead excludes exactly "Trunk".
     cfg.events["limb_inertia"].params["asset_cfg"].body_names = (r"(?!Trunk$).*",)
 
@@ -130,6 +185,11 @@ def booster_k1_rough_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
 
     # Apply play mode overrides.
     if play:
+        # Keep full command limits through resets and viewer progress changes.
+        final_stage = cfg.curriculum.pop("command_vel").params["velocity_stages"][-1]
+        for axis in ("lin_vel_x", "lin_vel_y", "ang_vel_z"):
+            setattr(twist_cmd.ranges, axis, final_stage[axis])
+
         # Effectively infinite episode length.
         cfg.episode_length_s = int(1e9)
 
@@ -151,7 +211,7 @@ def booster_k1_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     """Create Booster K1 flat terrain velocity tracking configuration."""
     cfg = booster_k1_rough_env_cfg(play=play)
 
-    cfg.sim.njmax = 300
+    cfg.sim.njmax = 192
     cfg.sim.mujoco.ccd_iterations = 60
     cfg.sim.contact_sensor_maxmatch = 64
     cfg.sim.nconmax = 50
@@ -164,15 +224,5 @@ def booster_k1_flat_env_cfg(play: bool = False) -> ManagerBasedRlEnvCfg:
     # Disable terrain curriculum on flat terrain.
     assert cfg.curriculum is not None
     cfg.curriculum.pop("terrain_levels", None)
-
-    if play:
-        commands = cfg.commands
-        assert commands is not None
-        twist_cmd = commands["twist"]
-        assert isinstance(twist_cmd, mdp.UniformVelocityCommandCfg)
-
-        twist_cmd.ranges.lin_vel_x = (-2.5, 2.5)
-        twist_cmd.ranges.lin_vel_y = (-2.0, 2.0)
-        twist_cmd.ranges.ang_vel_z = (-3.7, 3.7)
 
     return cfg

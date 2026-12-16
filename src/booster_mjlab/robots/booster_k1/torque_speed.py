@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import torch
+from numpy.polynomial.polynomial import polyroots
 from mjlab.actuator.actuator import TransmissionType
 from mjlab.entity import Entity, EntityCfg
 from mjlab.managers.event_manager import requires_model_fields
@@ -19,9 +20,20 @@ if TYPE_CHECKING:
     from mjlab.sim.sim import ModelBridge
 
 
+@dataclass(frozen=True)
+class TorqueSpeedCurve:
+    """Output torque in Nm as increasing powers of output RPM / speed_rpm."""
+
+    speed_rpm: float
+    coefficients: tuple[float, ...]
+
+
 @dataclass(kw_only=True)
 class BoosterPositionActuatorCfg(MotorPositionActuatorCfg):
     """Builtin position actuator whose motor limits are applied by BoosterEntity."""
+
+    torque_speed_curve: TorqueSpeedCurve | None = None
+    """Optional polynomial replacing the motor's linear envelope, not its peak cap."""
 
     def build(
         self, entity: Entity, target_ids: list[int], target_names: list[str]
@@ -45,6 +57,7 @@ class TorqueSpeedLimits:
         self.target_ids = torch.cat([a.target_ids for a in actuators])
         self.ctrl_ids = torch.cat([a.global_ctrl_ids for a in actuators])
         peaks, speeds, widths = [], [], []
+        curve_ids, curves, zero_speeds = [], [], []
         for actuator in actuators:
             cfg = actuator.cfg
             assert isinstance(cfg, BoosterPositionActuatorCfg)
@@ -60,6 +73,13 @@ class TorqueSpeedLimits:
                 assert knee is not None
                 width = max(speed - knee, 1e-6)
             count = actuator.target_ids.numel()
+            curve = cfg.torque_speed_curve
+            if curve is not None:
+                roots = polyroots(curve.coefficients)
+                first_zero = min(r.real for r in roots if r.imag == 0 and r.real > 0)
+                curve_ids.extend(range(len(peaks), len(peaks) + count))
+                curves.extend([curve] * count)
+                zero_speeds.extend([first_zero] * count)
             peaks.extend([peak] * count)
             speeds.extend([speed] * count)
             widths.extend([width] * count)
@@ -67,17 +87,51 @@ class TorqueSpeedLimits:
         self.peak = torch.tensor(peaks, device=device)
         self.speed = torch.tensor(speeds, device=device)
         self.width = torch.tensor(widths, device=device)
+        self.curve_ids = torch.tensor(curve_ids, dtype=torch.long, device=device)
+        if curves:
+            self.curve_speed = torch.tensor(
+                [c.speed_rpm * math.pi / 30 for c in curves], device=device
+            )
+            self.curve_zero = torch.tensor(
+                zero_speeds, dtype=torch.float32, device=device
+            )
+            self.curve_coefficients = torch.tensor(
+                [c.coefficients for c in curves], device=device
+            ).T.unbind(0)
 
     def max_effort(self, velocity: torch.Tensor) -> torch.Tensor:
         # Divide before multiplying so disabled motors cannot produce 0 * infinity.
         fraction = ((self.speed - velocity.abs()) / self.width).clamp(0.0, 1.0)
-        return self.peak * fraction
+        effort = self.peak * fraction
+        if self.curve_ids.numel():
+            # Stop at the first zero: high-degree fits can rise again outside their domain.
+            u = (velocity[..., self.curve_ids].abs() / self.curve_speed).minimum(
+                self.curve_zero
+            )
+            torque = self.curve_coefficients[-1]
+            for coefficient in reversed(self.curve_coefficients[:-1]):
+                torque = torque * u + coefficient
+            torque = torque.clamp_min(0).minimum(self.peak[self.curve_ids])
+            effort[..., self.curve_ids] = torch.where(u < self.curve_zero, torque, 0.0)
+        return effort
+
+    def effort_range(self, velocity: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Direction-dependent (lower, upper) torque bounds.
+
+        Only torque that pushes the joint further along its current motion is derated by
+        the torque-speed curve. Torque that brakes or reverses the joint keeps the full
+        peak. At zero velocity both directions are equally unrestricted (fraction is 1).
+        """
+        reduced = self.max_effort(velocity)
+        upper = torch.where(velocity > 0, reduced, self.peak)
+        lower = torch.where(velocity < 0, reduced, self.peak)
+        return -lower, upper
 
     def update(self, entity: Entity, model: ModelBridge) -> None:
-        limit = self.max_effort(entity.data.joint_vel[:, self.target_ids])
+        lower, upper = self.effort_range(entity.data.joint_vel[:, self.target_ids])
         # Read through the bridge: model expansion may replace the backing array.
         model.actuator_forcerange[:, self.ctrl_ids, :] = torch.stack(
-            (-limit, limit), -1
+            (lower, upper), -1
         )
 
 

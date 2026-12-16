@@ -34,7 +34,6 @@ def booster_k1_parallel_ppo_runner_cfg(
 ) -> RslRlOnPolicyRunnerCfg:
     """Create the base parallel-ankle PPO runner configuration."""
     cfg = booster_k1_ppo_runner_cfg(optimizer=optimizer)
-    _use_parallel_symmetry(cfg, use_data_augmentation=False)
     cfg.experiment_name = cfg.experiment_name.replace(
         "k1_velocity", "k1_parallel_velocity"
     )

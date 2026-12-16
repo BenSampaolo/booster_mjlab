@@ -1,12 +1,11 @@
 """Velocity task configuration."""
 
-from booster_mjlab.mdp.terminations import stochastic_bad_orientation
+from booster_mjlab.mdp.terminations import excessive_velocity
 
 import math
 from dataclasses import replace
 
 from mjlab.envs import ManagerBasedRlEnvCfg
-from mjlab.envs.mdp.actions import JointPositionActionCfg
 from mjlab.managers.action_manager import ActionTermCfg
 from mjlab.managers.command_manager import CommandTermCfg
 from mjlab.managers.curriculum_manager import CurriculumTermCfg
@@ -22,14 +21,31 @@ from mjlab.sim import MujocoCfg, SimulationCfg
 from mjlab.tasks.velocity import mdp
 
 from booster_mjlab.mdp.terrain import randomize_terrain_contact
+from booster_mjlab.tasks.velocity.mdp.actions import BodyJointPositionActionCfg
+from booster_mjlab.tasks.velocity.mdp.curriculums import (
+    commands_vel_linear,
+    reward_weight_linear,
+    terrain_levels_linear,
+)
+from booster_mjlab.tasks.velocity.mdp.events import DurationCoupledPush
 from booster_mjlab.tasks.velocity.mdp.rewards import (
-    standing_pose_deviation_l1,
+    ScheduledTorqueLoad,
+    ProlongedFootContact,
+    scheduled_joint_acceleration,
+    scheduled_mechanical_power,
+    feet_clearance_minimum,
+    feet_swing_height_minimum,
+    joint_action_rate_l2,
+    low_ground_supported_height,
+    standing_pose_reward,
     track_linear_velocity as booster_mjlab_track_linear_velocity,
     upper_body_posture_penalty,
     variable_upright,
 )
-from booster_mjlab.tasks.velocity.mdp.velocity_command import UniformVelocityCommandCfg
-from booster_mjlab.terrains.contact import terrain_collisions
+from booster_mjlab.tasks.velocity.mdp.recovery import (
+    RecoveryVelocityCommandCfg,
+    fell_over,
+)
 from mjlab.terrains import TerrainEntityCfg
 from mjlab.terrains.config import flat, hf_pyramid_slope, perlin_noise, random_rough
 from mjlab.terrains.terrain_generator import TerrainGeneratorCfg
@@ -93,11 +109,17 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
         ),
         "joint_pos": ObservationTermCfg(
             func=mdp.joint_pos_rel,
-            params={"biased": True},
+            params={
+                "biased": True,
+                "asset_cfg": SceneEntityCfg("robot", joint_names=(r"(?!Head_).*",)),
+            },
             noise=Unoise(n_min=-0.01, n_max=0.01),
         ),
         "joint_vel": ObservationTermCfg(
             func=mdp.joint_vel_rel,
+            params={
+                "asset_cfg": SceneEntityCfg("robot", joint_names=(r"(?!Head_).*",))
+            },
             noise=Unoise(n_min=-1.5, n_max=1.5),
         ),
         "actions": ObservationTermCfg(func=mdp.last_action),
@@ -110,8 +132,18 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
     critic_terms = {
         **actor_terms,
         # The critic gets ground-truth joint state without encoder bias or noise.
-        "joint_pos": ObservationTermCfg(func=mdp.joint_pos_rel),
-        "joint_vel": ObservationTermCfg(func=mdp.joint_vel_rel),
+        "joint_pos": ObservationTermCfg(
+            func=mdp.joint_pos_rel,
+            params={
+                "asset_cfg": SceneEntityCfg("robot", joint_names=(r"(?!Head_).*",))
+            },
+        ),
+        "joint_vel": ObservationTermCfg(
+            func=mdp.joint_vel_rel,
+            params={
+                "asset_cfg": SceneEntityCfg("robot", joint_names=(r"(?!Head_).*",))
+            },
+        ),
         "base_lin_vel": ObservationTermCfg(
             func=mdp.builtin_sensor,
             params={"sensor_name": "robot/imu_lin_vel"},
@@ -139,6 +171,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             terms=actor_terms,
             concatenate_terms=True,
             enable_corruption=True,
+            history_length=5,
         ),
         "critic": ObservationGroupCfg(
             terms=critic_terms,
@@ -152,12 +185,12 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
     ##
 
     actions: dict[str, ActionTermCfg] = {
-        "joint_pos": JointPositionActionCfg(
+        "joint_pos": BodyJointPositionActionCfg(
             entity_name="robot",
-            actuator_names=(".*",),
+            actuator_names=(r"(?!Head_).*",),
             scale=0.5,  # Override per robot
             use_default_offset=True,
-        )
+        ),
     }
 
     ##
@@ -165,20 +198,20 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
     ##
 
     commands: dict[str, CommandTermCfg] = {
-        "twist": UniformVelocityCommandCfg(
+        "twist": RecoveryVelocityCommandCfg(
             entity_name="robot",
-            resampling_time_range=(1.0, 4.0),
-            rel_standing_envs=0.1,
-            rel_heading_envs=0.3,
-            rel_forward_envs=0.1,
-            heading_command=True,
+            resampling_time_range=(3.0, 8.0),
+            rel_standing_envs=0.2,
+            rel_heading_envs=0.0,
+            rel_forward_envs=0.0,
+            heading_command=False,
             heading_control_stiffness=0.5,
             debug_vis=True,
-            ranges=UniformVelocityCommandCfg.Ranges(
+            ranges=RecoveryVelocityCommandCfg.Ranges(
                 lin_vel_x=(-0.5, 0.5),
                 lin_vel_y=(-0.5, 0.5),
                 ang_vel_z=(-0.5, 0.5),
-                heading=(-math.pi, math.pi),
+                heading=None,
             ),
         )
     }
@@ -228,18 +261,16 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             },
         ),
         "push_robot": EventTermCfg(
-            func=mdp.push_by_setting_velocity,
-            mode="interval",
-            interval_range_s=(1.5, 4.0),
+            func=DurationCoupledPush,
+            mode="step",
             params={
-                "velocity_range": {
-                    "x": (-0.28, 0.28),
-                    "y": (-0.28, 0.28),
-                    "z": (-0.2, 0.2),
-                    "roll": (-0.52, 0.52),
-                    "pitch": (-0.52, 0.52),
-                    "yaw": (-0.78, 0.78),
-                },
+                "max_linear_impulse": 50.0,
+                "object_mass": 20.0,
+                "object_speed": 2.0,
+                "angular_impulse_range": (-0.5, 0.5),
+                "duration_s": (0.2, 2.0),
+                "cooldown_s": (4.0, 10.0),
+                "asset_cfg": SceneEntityCfg("robot", body_names=()),  # Set per-robot.
             },
         ),
         "foot_friction": EventTermCfg(
@@ -299,6 +330,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
     target_foot_height = 0.06
 
     rewards = {
+        "termination": RewardTermCfg(func=mdp.is_terminated, weight=-10.0),
         "track_linear_velocity": RewardTermCfg(
             func=booster_mjlab_track_linear_velocity,
             # 2.25 rather than the angular term's 2.0: the speed-relative tolerance is
@@ -328,14 +360,21 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             weight=1.0,
             params={
                 "command_name": "twist",
-                # Tilt tolerance widens with commanded speed: allow a little more lean when walking and more when
-                # running. std_standing matches the previous fixed std.
-                "std_standing": math.sqrt(0.20),
-                "std_walking": math.sqrt(0.25),
-                "std_running": math.sqrt(0.35),
-                "walking_threshold": 0.05,
-                "running_threshold": 1.5,
+                "std": math.sqrt(0.20),
+                "response_time": 0.5,
+                "max_lean_angle": math.radians(25.0),
+                "angular_tolerance": math.radians(5.0),
                 "asset_cfg": SceneEntityCfg("robot", body_names=()),
+            },
+        ),
+        "low_ground_supported_height": RewardTermCfg(
+            func=low_ground_supported_height,
+            weight=-0.3,
+            params={
+                "height_sensor_name": "base_height_scan",
+                "contact_sensor_name": "non_foot_ground_contact",
+                "free_height": 0.40,
+                "full_penalty_height": 0.20,
             },
         ),
         "body_ang_vel": RewardTermCfg(
@@ -349,20 +388,9 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             params={"sensor_name": "robot/root_angmom"},
         ),
         "dof_pos_limits": RewardTermCfg(func=mdp.joint_pos_limits, weight=-1.0),
-        "action_rate_l2": RewardTermCfg(func=mdp.action_rate_l2, weight=-0.1),
-        "air_time": RewardTermCfg(
-            func=mdp.feet_air_time,
-            weight=0.1,
-            params={
-                "sensor_name": "feet_ground_contact",
-                "threshold_min": 0.05,
-                "threshold_max": 0.5,
-                "command_name": "twist",
-                "command_threshold": 0.2,
-            },
-        ),
+        "action_rate_l2": RewardTermCfg(func=joint_action_rate_l2, weight=-0.05),
         "foot_clearance": RewardTermCfg(
-            func=mdp.feet_clearance,
+            func=feet_clearance_minimum,
             weight=-2.0,
             params={
                 "target_height": target_foot_height,
@@ -373,7 +401,7 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             },
         ),
         "foot_swing_height": RewardTermCfg(
-            func=mdp.feet_swing_height,
+            func=feet_swing_height_minimum,
             weight=-0.25,
             params={
                 "sensor_name": "feet_ground_contact",
@@ -382,6 +410,11 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
                 "command_name": "twist",
                 "command_threshold": 0.05,
             },
+        ),
+        "prolonged_foot_contact": RewardTermCfg(
+            func=ProlongedFootContact,
+            weight=-0.5,
+            params={"sensor_name": "feet_ground_contact", "command_name": "twist"},
         ),
         "foot_slip": RewardTermCfg(
             func=mdp.feet_slip,
@@ -413,21 +446,18 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             params={
                 "asset_cfg": SceneEntityCfg(
                     "robot",
-                    joint_names=(r"Head_.*", r".*_Shoulder_.*", r".*_Elbow_.*"),
+                    joint_names=(r".*_Shoulder_.*", r".*_Elbow_.*"),
                 ),
                 "command_name": "twist",
                 "std_standing": {
-                    r"Head_.*": 0.05,
-                    r".*_Shoulder_.*": 0.05,
-                    r".*_Elbow_.*": 0.05,
+                    r".*_Shoulder_.*": 0.15,
+                    r".*_Elbow_.*": 0.15,
                 },
                 "std_walking": {
-                    r"Head_.*": 0.05,
                     r".*_Shoulder_.*": 0.15,
                     r".*_Elbow_.*": 0.15,
                 },
                 "std_running": {
-                    r"Head_.*": 0.05,
                     r".*_Shoulder_Pitch": 0.5,
                     r".*_Shoulder_Roll": 0.2,
                     r".*_Elbow_.*": 0.35,
@@ -436,13 +466,13 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
                 "running_threshold": 1.0,
             },
         ),
-        "standing_pose_l1": RewardTermCfg(
-            func=standing_pose_deviation_l1,
-            weight=-0.5,
+        "standing_pose": RewardTermCfg(
+            func=standing_pose_reward,
+            weight=2.0,
             params={
                 "command_name": "twist",
                 "command_threshold": 0.05,
-                "asset_cfg": SceneEntityCfg("robot", joint_names=(".*",)),
+                "asset_cfg": SceneEntityCfg("robot", joint_names=(r"(?!Head_).*",)),
             },
         ),
     }
@@ -451,35 +481,58 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
 
     terminations = {
         "time_out": TerminationTermCfg(func=mdp.time_out, time_out=True),
-        "fell_over": TerminationTermCfg(
-            func=stochastic_bad_orientation,
-            params={"limit_angle": math.radians(63.0), "probability": 0.02},
+        "excessive_velocity": TerminationTermCfg(
+            func=excessive_velocity,
+            params={"max_base_speed": 10, "max_joint_speed": 60},
         ),
-        "illegal_contact": TerminationTermCfg(
-            func=mdp.illegal_contact,
-            params={"sensor_name": "non_foot_ground_contact"},
+        "out_of_terrain_bounds": TerminationTermCfg(
+            func=mdp.out_of_terrain_bounds,
+            time_out=True,
         ),
+        "fell_over": TerminationTermCfg(func=fell_over),
     }
+
+    # Effort penalties reach their final weights at 2,500 nominal iterations.
+    rewards.update(
+        {
+            "joint_acceleration": RewardTermCfg(
+                func=scheduled_joint_acceleration, weight=-1e-7
+            ),
+            "torque_load": RewardTermCfg(func=ScheduledTorqueLoad, weight=-1e-4),
+            "mechanical_power": RewardTermCfg(
+                func=scheduled_mechanical_power, weight=-2e-4
+            ),
+        }
+    )
 
     # mjlab restores common_step_counter on resume; keep absolute stage steps.
     curriculum = {
         "terrain_levels": CurriculumTermCfg(
-            func=mdp.terrain_levels_vel,
-            params={"command_name": "twist"},
+            func=terrain_levels_linear,
+        ),
+        "low_height_weight": CurriculumTermCfg(
+            func=reward_weight_linear,
+            params={
+                "reward_name": "low_ground_supported_height",
+                "stages": [
+                    {"step": 0, "weight": -0.3},
+                    {"step": 2500 * 24, "weight": -3.0},
+                ],
+            },
         ),
         "soft_landing_weight": CurriculumTermCfg(
-            func=mdp.reward_curriculum,
+            func=reward_weight_linear,
             params={
                 "reward_name": "soft_landing",
                 "stages": [
-                    {"step": 0, "weight": -0.0001},
-                    {"step": 1000 * 24, "weight": -0.001},
-                    {"step": 7000 * 24, "weight": -0.005},
+                    {"step": 0, "weight": -0.001},
+                    {"step": 250 * 24, "weight": -0.001},
+                    {"step": 1750 * 24, "weight": -0.01},
                 ],
             },
         ),
         "command_vel": CurriculumTermCfg(
-            func=mdp.commands_vel,
+            func=commands_vel_linear,
             params={
                 "command_name": "twist",
                 "velocity_stages": [
@@ -490,22 +543,22 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
                         "ang_vel_z": (-1.0, 1.0),
                     },
                     {
-                        "step": 5000 * 24,
+                        "step": 625 * 24,
                         "lin_vel_x": (-1.0, 1.5),
                         "lin_vel_y": (-1.25, 1.25),
                         "ang_vel_z": (-1.25, 1.25),
                     },
                     {
-                        "step": 10000 * 24,
+                        "step": 1250 * 24,
                         "lin_vel_x": (-1.25, 1.5),
                         "lin_vel_y": (-1.5, 1.5),
                         "ang_vel_z": (-1.5, 1.5),
                     },
                     {
-                        "step": 15000 * 24,
-                        "lin_vel_x": (-1.5, 1.75),
-                        "lin_vel_y": (-1.75, 1.75),
-                        "ang_vel_z": (-1.5, 1.5),
+                        "step": 1875 * 24,
+                        "lin_vel_x": (-1.5, 2.5),
+                        "lin_vel_y": (-1.5, 1.5),
+                        "ang_vel_z": (-math.pi, math.pi),
                     },
                 ],
             },
@@ -515,10 +568,9 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
     return ManagerBasedRlEnvCfg(
         scene=SceneCfg(
             terrain=TerrainEntityCfg(
-                collisions=terrain_collisions(),
                 terrain_type="generator",
                 terrain_generator=replace(VELOCITY_ROUGH_TERRAINS_CFG),
-                max_init_terrain_level=2,
+                max_init_terrain_level=0,
             ),
             sensors=(
                 TerrainHeightSensorCfg(
@@ -554,8 +606,10 @@ def make_velocity_env_cfg() -> ManagerBasedRlEnvCfg:
             njmax=1500,
             mujoco=MujocoCfg(
                 timestep=0.005,
-                iterations=10,
+                solver="cg",
+                iterations=6,
                 ls_iterations=20,
+                cone="elliptic",
             ),
         ),
         decimation=4,

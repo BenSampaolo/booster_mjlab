@@ -33,13 +33,18 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from queue import SimpleQueue
 
 import mediapy as media
 import numpy as np
+import torch
 import viser
 import viser.transforms as vtf
-from mjlab.viewer.viser.viewer import ViserPlayViewer
+from mjlab.viewer.base import ViewerAction
+from mjlab.viewer.viser.viewer import UpdateReason, ViserPlayViewer
 from typing_extensions import override
+
+from .randomization import PlayRandomization
 
 DEFAULT_VIDEO_DIR = Path("logs/videos/viser")
 
@@ -120,8 +125,17 @@ class _Lockstep:
 class RecordingViserPlayViewer(ViserPlayViewer):
     """``ViserPlayViewer`` plus a record / stop-recording button."""
 
-    def __init__(self, *args, video_dir: Path | str = DEFAULT_VIDEO_DIR, **kwargs):
+    def __init__(
+        self,
+        *args,
+        max_iterations: int,
+        num_steps_per_env: int,
+        video_dir: Path | str = DEFAULT_VIDEO_DIR,
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
+        self._max_iterations = max_iterations
+        self._num_steps_per_env = num_steps_per_env
         self._video_dir = Path(video_dir)
         self._record_thread: threading.Thread | None = None
         self._record_stop = threading.Event()
@@ -134,6 +148,66 @@ class RecordingViserPlayViewer(ViserPlayViewer):
     def setup(self) -> None:
         super().setup()
         self._setup_recording_gui()
+        self._progress_iteration: int | None = None
+        self._push_requests: SimpleQueue[tuple[int, float | None]] = SimpleQueue()
+        self._push_arrow = None
+        self._push_arrow_until = 0.0
+        self._push_arrow_env_idx = None
+        self._randomization = PlayRandomization(self.env.unwrapped)
+        with self._server.gui.add_folder("Physics"):
+            randomization = self._server.gui.add_checkbox(
+                "Randomization",
+                initial_value=True,
+                hint=(
+                    "Changing this resets all robots. Off uses nominal physics, no "
+                    "noise, delays, pushes or random arm motions, and fixed reset/command "
+                    "defaults. Manual commands still work. Loaded terrain and task "
+                    "termination rules are unchanged."
+                ),
+            )
+            self._progress_slider = self._server.gui.add_slider(
+                "Progress",
+                min=0,
+                max=self._max_iterations,
+                step=1,
+                initial_value=0,
+                hint=(
+                    "Fixed training iteration: recomputes active curricula at iteration × "
+                    "steps per iteration. New reset conditions apply on the next reset. "
+                    "Performance-based curricula still depend on episode history."
+                ),
+            )
+            push_button = self._server.gui.add_button(
+                "Random XY push",
+                hint="Set the selected robot's XY speed to 0–3 m/s in a random direction.",
+            )
+
+            @push_button.on_click
+            def _(event: viser.GuiEvent) -> None:
+                self._push_requests.put((self._scene.env_idx, None))
+
+            strong_push_button = self._server.gui.add_button(
+                "Strong XY push",
+                hint="Set the selected robot's XY speed to 3 m/s in a random direction.",
+            )
+
+            @strong_push_button.on_click
+            def _(event: viser.GuiEvent) -> None:
+                self._push_requests.put((self._scene.env_idx, 3.0))
+
+            @randomization.on_update
+            def _(event: viser.GuiEvent) -> None:
+                push_button.disabled = (
+                    strong_push_button.disabled
+                ) = not randomization.value
+                self.request_action(
+                    "CUSTOM",
+                    {
+                        "type": "gui_reset",
+                        "all_envs": True,
+                        "randomization_enabled": randomization.value,
+                    },
+                )
 
     def _setup_recording_gui(self) -> None:
         # The tab group is local to the base setup(), so the recording controls
@@ -401,6 +475,59 @@ class RecordingViserPlayViewer(ViserPlayViewer):
 
     @override
     def tick(self) -> bool:
+        if self._push_arrow is not None:
+            if (
+                time.monotonic() >= self._push_arrow_until
+                or self._scene.env_idx != self._push_arrow_env_idx
+            ):
+                self._push_arrow.remove()
+                self._push_arrow = None
+            else:
+                self._push_arrow.position = self._scene._scene_offset
+        while not self._push_requests.empty():
+            env_idx, speed = self._push_requests.get_nowait()
+            if not getattr(self.env.unwrapped, "_play_randomization_enabled", True):
+                continue
+            ids = slice(env_idx, env_idx + 1)
+            angle = np.random.uniform(0.0, 2.0 * np.pi)
+            strong = speed is not None
+            if speed is None:
+                speed = np.random.uniform(0.0, 3.0)
+            with self._sim_lock:
+                env = self.env.unwrapped
+                if strong and "standup" in env.command_manager.active_terms:
+                    env.command_manager.get_term("standup").set_enabled(False)
+                robot = env.scene["robot"]
+                velocity = robot.data.root_link_vel_w[ids].clone()
+                velocity[:, 0] = speed * np.cos(angle)
+                velocity[:, 1] = speed * np.sin(angle)
+                robot.write_root_link_velocity_to_sim(velocity, env_ids=ids)
+                env.sim.forward()
+                origin = robot.data.root_link_pos_w[env_idx].cpu().numpy().copy()
+            if self._push_arrow is not None:
+                self._push_arrow.remove()
+            direction = np.array([np.cos(angle), np.sin(angle), 0.0])
+            self._push_arrow = self._server.scene.add_arrows(
+                "/push_arrow",
+                points=np.stack((origin, origin + 0.6 * direction))[None],
+                colors=(255, 140, 0),
+                position=self._scene._scene_offset,
+            )
+            self._push_arrow_until = time.monotonic() + 1.0
+            self._push_arrow_env_idx = env_idx
+        iteration = self._progress_slider.value
+        if self._progress_iteration is None:
+            # A checkpoint may restore a late training clock before the viewer starts.
+            self.reset_environment()
+        elif iteration != self._progress_iteration:
+            # Recompute on the simulation thread, including while paused or recording.
+            with self._sim_lock:
+                env = self.env.unwrapped
+                env.common_step_counter = iteration * self._num_steps_per_env
+                env.curriculum_manager.compute(
+                    env_ids=torch.arange(env.num_envs, device=env.device)
+                )
+        self._progress_iteration = iteration
         ls = self._lockstep
         if ls is None:
             return super().tick()
@@ -409,6 +536,66 @@ class RecordingViserPlayViewer(ViserPlayViewer):
         except Exception as exc:  # noqa: BLE001 - never kill the viewer loop.
             self._finish_lockstep(error=f"{type(exc).__name__}: {exc}")
             return False
+
+    @override
+    def _update_status_display(self) -> None:
+        super()._update_status_display()
+        robot = self.env.unwrapped.scene.entities.get("robot")
+        if robot is not None:
+            velocity = robot.data.root_link_lin_vel_w[self._scene.env_idx, :2]
+            speed = torch.linalg.vector_norm(velocity).item()
+            self._status_html.content += (
+                f"<div><strong>Robot speed (XY):</strong> {speed:.3f} m/s</div>"
+            )
+
+    @override
+    def _handle_custom_action(self, action: ViewerAction, payload: object) -> bool:
+        if (
+            isinstance(payload, dict)
+            and payload.get("type") == "gui_reset"
+            and (payload.get("all_envs", False) or "env_idx" in payload)
+        ):
+            env = self.env.unwrapped
+            if payload.get("all_envs", False):
+                env_ids = torch.arange(env.num_envs, device=env.device)
+            else:
+                # Preserve the clicked robot even if selection changes before reset.
+                env_ids = torch.tensor(
+                    [payload["env_idx"]], device=env.device, dtype=torch.long
+                )
+            with self._sim_lock:
+                if "randomization_enabled" in payload:
+                    self._randomization.set_enabled(payload["randomization_enabled"])
+                env.reset(env_ids=env_ids)
+                if env.command_manager.apply_gui_reset(env_ids):
+                    env.scene.write_data_to_sim()
+                    env.sim.forward()
+                    env.sim.sense()
+                if self._lockstep is not None:
+                    ls = self._lockstep
+                    ls.prev = ls.next = self._capture_sample(ls.next.sim_time)
+            self._pending_update_reasons.add(UpdateReason.ACTION)
+            self._sync_ui_state()
+            return True
+        return super()._handle_custom_action(action, payload)
+
+    @override
+    def reset_environment(self) -> None:
+        self.env.unwrapped.common_step_counter = (
+            self._progress_slider.value * self._num_steps_per_env
+        )
+        super().reset_environment()
+
+    @override
+    def _execute_step(self) -> bool:
+        env = self.env.unwrapped
+        step = self._progress_slider.value * self._num_steps_per_env
+        # Env.step increments the counter before rewards, events and automatic resets.
+        env.common_step_counter = step - 1
+        try:
+            return super()._execute_step()
+        finally:
+            env.common_step_counter = step
 
     def _reseed_after_reset(self, ls: _Lockstep) -> None:
         """Collapse the interpolation endpoints if the sim was rewound.
