@@ -33,11 +33,13 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from queue import SimpleQueue
 
 import mediapy as media
 import numpy as np
 import viser
 import viser.transforms as vtf
+import warp as wp
 from mjlab.viewer.viser.viewer import ViserPlayViewer
 from typing_extensions import override
 
@@ -134,6 +136,42 @@ class RecordingViserPlayViewer(ViserPlayViewer):
     def setup(self) -> None:
         super().setup()
         self._setup_recording_gui()
+        self._setup_physics_gui()
+
+    def _setup_physics_gui(self) -> None:
+        self._gravity_base = tuple(self.env.unwrapped.cfg.sim.mujoco.gravity)
+        self._gravity_scale = 1.0
+        self._rng = np.random.default_rng()
+        self._push_requests: SimpleQueue[tuple[int, float | None]] = SimpleQueue()
+        self._push_arrow = None
+        self._push_arrow_until = 0.0
+        self._push_arrow_env_idx = None
+        with self._server.gui.add_folder("Physics"):
+            self._gravity_slider = self._server.gui.add_slider(
+                "Gravity scale",
+                min=0.1,
+                max=1.0,
+                step=0.01,
+                initial_value=1.0,
+                hint="Multiplier of configured gravity; applies to all environments.",
+            )
+            push_button = self._server.gui.add_button(
+                "Random XY push",
+                hint="Set the selected robot's XY speed to 0–3 m/s in a random direction.",
+            )
+
+            @push_button.on_click
+            def _(event: viser.GuiEvent) -> None:
+                self._push_requests.put((self._scene.env_idx, None))
+
+            strong_push_button = self._server.gui.add_button(
+                "Strong XY push",
+                hint="Set the selected robot's XY speed to 3 m/s in a random direction.",
+            )
+
+            @strong_push_button.on_click
+            def _(event: viser.GuiEvent) -> None:
+                self._push_requests.put((self._scene.env_idx, 3.0))
 
     def _setup_recording_gui(self) -> None:
         # The tab group is local to the base setup(), so the recording controls
@@ -399,8 +437,56 @@ class RecordingViserPlayViewer(ViserPlayViewer):
         # what would otherwise clear these.
         self._pending_update_reasons.clear()
 
+    def _update_physics_controls(self) -> None:
+        if self._push_arrow is not None:
+            if (
+                time.monotonic() >= self._push_arrow_until
+                or self._scene.env_idx != self._push_arrow_env_idx
+            ):
+                self._push_arrow.remove()
+                self._push_arrow = None
+            else:
+                self._push_arrow.position = self._scene._scene_offset
+        while not self._push_requests.empty():
+            env_idx, speed = self._push_requests.get_nowait()
+            ids = slice(env_idx, env_idx + 1)
+            angle = self._rng.uniform(0.0, 2.0 * np.pi)
+            direction = np.array([np.cos(angle), np.sin(angle), 0.0])
+            if speed is None:
+                speed = self._rng.uniform(0.0, 3.0)
+            with self._sim_lock:
+                env = self.env.unwrapped
+                robot = env.scene["robot"]
+                velocity = robot.data.root_link_vel_w[ids].clone()
+                velocity[:, 0] = float(speed * direction[0])
+                velocity[:, 1] = float(speed * direction[1])
+                robot.write_root_link_velocity_to_sim(velocity, env_ids=ids)
+                env.sim.forward()
+                origin = robot.data.root_link_pos_w[env_idx].cpu().numpy().copy()
+            if self._push_arrow is not None:
+                self._push_arrow.remove()
+            self._push_arrow = self._server.scene.add_arrows(
+                "/push_arrow",
+                points=np.stack((origin, origin + 0.6 * direction))[None],
+                colors=(255, 140, 0),
+                position=self._scene._scene_offset,
+            )
+            self._push_arrow_until = time.monotonic() + 1.0
+            self._push_arrow_env_idx = env_idx
+        scale = self._gravity_slider.value
+        if scale != self._gravity_scale:
+            # Apply on the simulation thread, not from a GUI callback. Preserve
+            # the Warp array identity so captured CUDA graphs see the update.
+            gravity = tuple(value * scale for value in self._gravity_base)
+            with self._sim_lock:
+                sim = self.env.unwrapped.sim
+                sim.wp_model.opt.gravity.fill_(wp.vec3(*gravity))
+                sim.mj_model.opt.gravity[:] = gravity
+            self._gravity_scale = scale
+
     @override
     def tick(self) -> bool:
+        self._update_physics_controls()
         ls = self._lockstep
         if ls is None:
             return super().tick()
