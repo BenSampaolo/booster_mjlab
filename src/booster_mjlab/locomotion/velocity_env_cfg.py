@@ -21,14 +21,14 @@ from mjlab.sim import MujocoCfg, SimulationCfg
 from mjlab.tasks.velocity import mdp
 
 from booster_mjlab.mdp.terrain import randomize_terrain_contact
-from booster_mjlab.tasks.velocity.mdp.actions import BodyJointPositionActionCfg
-from booster_mjlab.tasks.velocity.mdp.curriculums import (
+from booster_mjlab.locomotion.mdp.actions import BodyJointPositionActionCfg
+from booster_mjlab.locomotion.mdp.curriculums import (
     commands_vel_linear,
     reward_weight_linear,
     terrain_levels_linear,
 )
-from booster_mjlab.tasks.velocity.mdp.events import DurationCoupledPush
-from booster_mjlab.tasks.velocity.mdp.rewards import (
+from booster_mjlab.locomotion.mdp.events import DurationCoupledPush
+from booster_mjlab.locomotion.mdp.rewards import (
     ScheduledTorqueLoad,
     ProlongedFootContact,
     scheduled_joint_acceleration,
@@ -42,7 +42,7 @@ from booster_mjlab.tasks.velocity.mdp.rewards import (
     upper_body_posture_penalty,
     variable_upright,
 )
-from booster_mjlab.tasks.velocity.mdp.recovery import (
+from booster_mjlab.locomotion.mdp.recovery import (
     RecoveryVelocityCommandCfg,
     fell_over,
 )

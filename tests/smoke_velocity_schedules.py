@@ -7,7 +7,7 @@ os.environ.setdefault("MUJOCO_GL", "disable")
 import torch
 from mjlab.envs import ManagerBasedRlEnv
 
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
+from booster_mjlab.locomotion.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
     booster_k1_rough_env_cfg,
 )

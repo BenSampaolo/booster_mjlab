@@ -39,7 +39,7 @@ def booster_k1_ppo_runner_cfg(optimizer: str = "adam") -> RslRlOnPolicyRunnerCfg
             obs_normalization=True,
         ),
         algorithm=RslRlPpoAlgorithmCfg(
-            class_name="booster_mjlab.tasks.velocity.rl.ppo:VelocityPPO",
+            class_name="booster_mjlab.locomotion.rl.ppo:VelocityPPO",
             optimizer=optimizer,
             value_loss_coef=1.0,
             use_clipped_value_loss=True,
@@ -70,7 +70,7 @@ def booster_k1_symmetric_ppo_runner_cfg(
     cfg.algorithm.symmetry_cfg = RslRlSymmetryCfg(
         use_data_augmentation=True,
         use_mirror_loss=False,
-        data_augmentation_func="booster_mjlab.tasks.velocity.mdp.observations:augment_symmetries",
+        data_augmentation_func="booster_mjlab.locomotion.mdp.observations:augment_symmetries",
     )
     cfg.experiment_name = cfg.experiment_name.replace(
         "k1_velocity", "k1_velocity_symmetric"
@@ -106,7 +106,7 @@ def booster_k1_amp_ppo_runner_cfg(optimizer: str = "adam") -> AmpOnPolicyRunnerC
             loss_fn_kwargs={},
         ),
         algorithm=AmpRslRlPpoAlgorithmCfg(
-            class_name="booster_mjlab.tasks.velocity.rl.ppo:VelocityAmpPPO",
+            class_name="booster_mjlab.locomotion.rl.ppo:VelocityAmpPPO",
             optimizer=optimizer,
             value_loss_coef=1.0,
             use_clipped_value_loss=True,
@@ -145,7 +145,7 @@ def booster_k1_amp_ppo_symmetric_runner_cfg(
     cfg.algorithm.symmetry_cfg = RslRlSymmetryCfg(
         use_data_augmentation=True,
         use_mirror_loss=False,
-        data_augmentation_func="booster_mjlab.tasks.velocity.mdp.observations:augment_symmetries",
+        data_augmentation_func="booster_mjlab.locomotion.mdp.observations:augment_symmetries",
     )
     cfg.experiment_name = cfg.experiment_name.replace(
         "k1_velocity_amp", "k1_velocity_amp_symmetric"

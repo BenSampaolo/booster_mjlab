@@ -17,7 +17,7 @@ from mjlab.utils.lab_api.string import resolve_matching_names_values
 if TYPE_CHECKING:
     from mjlab.envs import ManagerBasedRlEnv
 
-    from booster_mjlab.tasks.velocity.mdp.gait import GaitFrequencyAction
+    from booster_mjlab.locomotion.mdp.gait import GaitFrequencyAction
 
 
 _DEFAULT_ASSET_CFG = SceneEntityCfg("robot")

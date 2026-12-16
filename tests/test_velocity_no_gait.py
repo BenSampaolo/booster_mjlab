@@ -5,7 +5,7 @@ import unittest
 import torch
 from tensordict import TensorDict
 from mjlab.tasks.registry import list_tasks, load_env_cfg, load_rl_cfg
-from booster_mjlab.tasks.velocity.mdp.observations import (
+from booster_mjlab.locomotion.mdp.observations import (
     POLICY_LAYOUTS,
     CRITIC_EXTRA_DIM,
     augment_symmetries,

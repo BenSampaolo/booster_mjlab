@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import torch
 
-from booster_mjlab.tasks.velocity.mdp.recovery import RecoveryVelocityCommandCfg
-from booster_mjlab.tasks.velocity.mdp.rewards import low_ground_supported_height
+from booster_mjlab.locomotion.mdp.recovery import RecoveryVelocityCommandCfg
+from booster_mjlab.locomotion.mdp.rewards import low_ground_supported_height
 
 
 def command_term(n):
@@ -97,7 +97,7 @@ class WalkingCommandsHeightTests(unittest.TestCase):
         )
 
     def test_height_weight_ramp_and_restored_clock(self):
-        from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
+        from booster_mjlab.locomotion.config.k1.env_cfgs import (
             booster_k1_flat_env_cfg,
         )
 

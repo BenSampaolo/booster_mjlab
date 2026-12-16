@@ -7,11 +7,11 @@ import unittest
 import torch
 from mjlab.utils.lab_api.math import quat_mul
 
-from booster_mjlab.tasks.velocity.mdp.rewards import (
+from booster_mjlab.locomotion.mdp.rewards import (
     acceleration_up_target,
     variable_upright,
 )
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import booster_k1_flat_env_cfg
+from booster_mjlab.locomotion.config.k1.env_cfgs import booster_k1_flat_env_cfg
 
 
 LIMIT = math.radians(25)

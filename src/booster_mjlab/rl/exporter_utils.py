@@ -22,7 +22,7 @@ from mjlab.rl.exporter_utils import list_to_csv_str
 METADATA_DECIMALS = 8
 
 if TYPE_CHECKING:
-    from booster_mjlab.tasks.velocity.mdp.gait import GaitFrequencyActionCfg
+    from booster_mjlab.locomotion.mdp.gait import GaitFrequencyActionCfg
 
 __all__ = (
     "attach_base_metadata",
@@ -88,7 +88,7 @@ def get_base_metadata(
     env: ManagerBasedRlEnv, run_path: str
 ) -> dict[str, list | str | float]:
     """Build ONNX metadata, fixing PD gains for python-PD-backed actuators."""
-    from booster_mjlab.tasks.velocity.mdp.arm_control import (
+    from booster_mjlab.locomotion.mdp.arm_control import (
         ARM_ACCELERATION_LIMIT,
         ARM_CURRICULUM_STEPS,
         ARM_FINAL_SPEED_RANGE,
@@ -96,7 +96,7 @@ def get_base_metadata(
         ARM_REVERSAL_INTERVAL,
         ArmControlAction,
     )
-    from booster_mjlab.tasks.velocity.mdp.arm_motion_library import ARM_SPEED_RANGE
+    from booster_mjlab.locomotion.mdp.arm_motion_library import ARM_SPEED_RANGE
 
     robot: Entity = env.scene["robot"]
     md = _mjlab_get_base_metadata(env, run_path)

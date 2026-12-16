@@ -7,8 +7,8 @@ from unittest.mock import patch
 
 import torch
 
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import booster_k1_flat_env_cfg
-from booster_mjlab.tasks.velocity.mdp.recovery import (
+from booster_mjlab.locomotion.config.k1.env_cfgs import booster_k1_flat_env_cfg
+from booster_mjlab.locomotion.mdp.recovery import (
     FALL_ANGLE,
     RecoveryVelocityCommandCfg,
     fall_probability,

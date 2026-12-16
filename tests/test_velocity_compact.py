@@ -5,19 +5,19 @@ import unittest
 
 import mujoco
 
-from booster_mjlab.tasks.velocity.config.k1.arm_cfg import (
+from booster_mjlab.locomotion.config.k1.arm_cfg import (
     booster_k1_arm_control_env_cfg,
 )
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import booster_k1_flat_env_cfg
-from booster_mjlab.tasks.velocity.config.k1.rl_cfg import (
+from booster_mjlab.locomotion.config.k1.env_cfgs import booster_k1_flat_env_cfg
+from booster_mjlab.locomotion.config.k1.rl_cfg import (
     booster_k1_ppo_runner_cfg,
     booster_k1_amp_ppo_runner_cfg,
 )
 from booster_mjlab.tasks.velocity.config.k1_parallel.env_cfgs import (
     booster_k1_parallel_flat_env_cfg,
 )
-from booster_mjlab.tasks.velocity.mdp.arm_control import ArmControlAction
-from booster_mjlab.tasks.velocity.rl.ppo import _VelocityEntropySchedule
+from booster_mjlab.locomotion.mdp.arm_control import ArmControlAction
+from booster_mjlab.locomotion.rl.ppo import _VelocityEntropySchedule
 
 
 class CompactWalkingTests(unittest.TestCase):

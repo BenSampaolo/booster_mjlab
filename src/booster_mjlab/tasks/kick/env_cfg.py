@@ -13,11 +13,11 @@ from mjlab.tasks.velocity import mdp as velocity_mdp
 from booster_mjlab.mdp.terminations import stochastic_bad_orientation
 from booster_mjlab.robots import get_k1_robot_cfg
 
-from booster_mjlab.tasks.velocity.config.k1.arm_cfg import (
+from booster_mjlab.locomotion.config.k1.arm_cfg import (
     booster_k1_arm_control_env_cfg,
 )
 
-from booster_mjlab.tasks.velocity.mdp.gait import gait_frequency, gait_phase
+from booster_mjlab.locomotion.mdp.gait import gait_frequency, gait_phase
 
 from .ball import get_kick_ball_cfg
 from .mdp.actions import KickGaitFrequencyActionCfg

@@ -8,7 +8,7 @@ from tensordict import TensorDict
 
 import torch
 
-from booster_mjlab.tasks.velocity.mdp.observations import (
+from booster_mjlab.locomotion.mdp.observations import (
     K1_INVERTED_JOINT_INDICES,
     _switch_k1_joints_left_right,
     flip_k1_action_left_right as _flip_velocity_action_left_right,

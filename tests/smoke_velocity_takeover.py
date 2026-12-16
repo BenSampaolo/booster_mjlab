@@ -2,10 +2,10 @@
 
 import torch
 from mjlab.envs import ManagerBasedRlEnv
-from booster_mjlab.tasks.velocity.config.k1.arm_cfg import (
+from booster_mjlab.locomotion.config.k1.arm_cfg import (
     booster_k1_arm_control_env_cfg,
 )
-from booster_mjlab.tasks.velocity.mdp.arm_control import _RETURN
+from booster_mjlab.locomotion.mdp.arm_control import _RETURN
 
 
 def main():

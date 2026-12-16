@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from booster_mjlab.tasks.velocity.mdp.gait import (
+from booster_mjlab.locomotion.mdp.gait import (
     GaitFrequencyAction,
     GaitFrequencyActionCfg,
 )

@@ -7,21 +7,21 @@ import unittest
 import torch
 from mjlab.managers.reward_manager import RewardManager
 
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import (
+from booster_mjlab.locomotion.config.k1.env_cfgs import (
     booster_k1_flat_env_cfg,
     booster_k1_rough_env_cfg,
 )
-from booster_mjlab.tasks.velocity.config.k1.arm_cfg import (
+from booster_mjlab.locomotion.config.k1.arm_cfg import (
     booster_k1_arm_control_env_cfg,
 )
 from booster_mjlab.tasks.velocity.config.k1_parallel.env_cfgs import (
     booster_k1_parallel_rough_env_cfg,
 )
-from booster_mjlab.tasks.velocity.mdp.curriculums import (
+from booster_mjlab.locomotion.mdp.curriculums import (
     reward_weight_linear,
     terrain_levels_linear,
 )
-from booster_mjlab.tasks.velocity.mdp.rewards import (
+from booster_mjlab.locomotion.mdp.rewards import (
     ScheduledTorqueLoad,
     penalty_multiplier,
     scheduled_joint_acceleration,

@@ -4,8 +4,8 @@ from types import SimpleNamespace as NS
 import unittest
 import torch
 from mjlab.managers.reward_manager import RewardManager
-from booster_mjlab.tasks.velocity.config.k1.env_cfgs import booster_k1_flat_env_cfg
-from booster_mjlab.tasks.velocity.mdp.rewards import ProlongedFootContact
+from booster_mjlab.locomotion.config.k1.env_cfgs import booster_k1_flat_env_cfg
+from booster_mjlab.locomotion.mdp.rewards import ProlongedFootContact
 from booster_mjlab.tasks.kick.env_cfg import kick_env_cfg
 
 

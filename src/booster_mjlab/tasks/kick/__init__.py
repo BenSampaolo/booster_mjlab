@@ -1,6 +1,6 @@
 from mjlab.tasks.registry import register_mjlab_task
 
-from booster_mjlab.tasks.velocity.config.k1.rl_cfg import (
+from booster_mjlab.locomotion.config.k1.rl_cfg import (
     booster_k1_symmetric_ppo_runner_cfg,
 )
 
@@ -10,7 +10,7 @@ from .runner import KickOnPolicyRunner
 rl_cfg = booster_k1_symmetric_ppo_runner_cfg(optimizer="muon")
 rl_cfg.actor.hidden_dims = (512, 256, 128)
 rl_cfg.actor.distribution_cfg = {
-    "class_name": "booster_mjlab.tasks.velocity.rl.distribution:MotorGaitDistribution",
+    "class_name": "booster_mjlab.locomotion.rl.distribution:MotorGaitDistribution",
     "init_std": 1.0,
 }
 rl_cfg.critic.hidden_dims = (512, 256, 128)

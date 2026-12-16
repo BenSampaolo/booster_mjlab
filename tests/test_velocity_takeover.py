@@ -6,11 +6,11 @@ from unittest.mock import Mock, patch
 
 import torch
 
-from booster_mjlab.tasks.velocity.mdp.arm_control import (
+from booster_mjlab.locomotion.mdp.arm_control import (
     ArmControlAction,
     BodyJointPositionAction,
 )
-from booster_mjlab.tasks.velocity.config.k1.arm_cfg import (
+from booster_mjlab.locomotion.config.k1.arm_cfg import (
     booster_k1_arm_control_env_cfg,
 )
 
